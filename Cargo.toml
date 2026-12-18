@@ -1,0 +1,22 @@
+[package]
+name = "ramk"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+
+[dependencies]
+eframe = "0.32"
+ropey = { version = "1.6", default-features = false, features = ["simd"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+dirs = "6"
+syntect = { version = "5", default-features = false, features = ["default-fancy"] }
+two-face = { version = "0.4", default-features = false, features = ["syntect-fancy"] }
+ab_glyph = "0.2"
+portable-pty = "0.9"
+vt100 = "0.16"
+
+[profile.release]
+lto = "thin"
+strip = true

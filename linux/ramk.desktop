@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ramk
+GenericName=Text Editor
+Comment=Minimal Vim-style text editor
+Exec=ramk %F
+Icon=ramk
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/plain;text/x-csrc;text/x-chdr;text/x-c++src;text/x-python;text/x-rust;text/markdown;application/json;application/toml;
+Keywords=editor;code;vim;
+StartupWMClass=ramk

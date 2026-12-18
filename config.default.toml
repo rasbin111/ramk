@@ -1,0 +1,140 @@
+# ramk configuration. Saved changes are applied while the editor runs.
+# Any setting you delete falls back to the built-in default.
+
+font_size = 16.0
+tab_width = 4
+line_numbers = true
+# The File and View menus along the top.
+menu_bar = true
+# Shell for the built-in terminal. Empty means your default shell.
+shell = ""
+# The cursor line shows its number, other lines their distance from it.
+relative_numbers = true
+auto_complete = true
+# Suggest words from your open files, even without a language server.
+word_completion = true
+# Run the formatter for the file type when saving. See [format.*] below.
+format_on_save = true
+# Path to a .ttf or .otf monospace font. Empty means the built-in font.
+font_file = ""
+# Also: "base16-ocean.dark", "base16-mocha.dark", "Solarized (dark)"
+syntax_theme = "base16-eighties.dark"
+
+[theme]
+bracket = "#515c6a"
+background = "#1e1e1e"
+foreground = "#d4d4d4"
+cursor = "#ffcc00"
+selection = "#264f78"
+dim = "#6a6a6a"
+
+# Ctrl and Alt shortcuts. C = Ctrl, M = Alt, S = Shift.
+# Set a binding to "none" to remove it.
+[keys]
+"C-r" = "redo"
+"C-d" = "half-page-down"
+"C-u" = "half-page-up"
+"C-f" = "page-down"
+"C-b" = "page-up"
+"C-n" = "add-cursor-next-match"
+"C-Down" = "add-cursor-below"
+"C-Up" = "add-cursor-above"
+"C-Space" = "complete"
+"C-s" = "w"
+"C-Backtick" = "term"
+"C-o" = "jump-back"
+"C-S-o" = "open"
+"C-S-n" = "select-all-matches"
+"C-t" = "jump-back"
+"C-PageDown" = "bn"
+"C-PageUp" = "bp"
+"C-Equals" = "zoom-in"
+"C-Plus" = "zoom-in"
+"C-S-Plus" = "zoom-in"
+"C-S-Equals" = "zoom-in"
+"C-Minus" = "zoom-out"
+"C-0" = "zoom-reset"
+
+# Your own normal and visual mode mappings: keys typed = keys run,
+# or a command starting with ":". They are not applied recursively.
+[normal]
+" e" = ":toggle-explorer"
+" o" = ":open"
+" O" = ":folder"
+" r" = ":recent"
+" w" = ":w"
+" t" = ":term"
+" ," = ":settings"
+"H" = "^"
+"L" = "$"
+
+# One language server per file extension. The server must be on your PATH.
+[lsp.rs]
+command = "rust-analyzer"
+language = "rust"
+
+[lsp.py]
+command = "pylsp"
+language = "python"
+
+[lsp.c]
+command = "clangd"
+language = "c"
+
+[lsp.h]
+command = "clangd"
+language = "c"
+
+[lsp.cpp]
+command = "clangd"
+language = "cpp"
+
+[lsp.go]
+command = "gopls"
+language = "go"
+
+[lsp.zig]
+command = "zls"
+language = "zig"
+
+[lsp.ts]
+command = "typescript-language-server"
+args = ["--stdio"]
+language = "typescript"
+
+# Formatters read the file on stdin and print it on stdout.
+# {file} is replaced by the file's path.
+[format.rs]
+command = "rustfmt"
+args = ["--edition", "2021"]
+
+[format.c]
+command = "clang-format"
+args = ["--assume-filename={file}"]
+
+[format.h]
+command = "clang-format"
+args = ["--assume-filename={file}"]
+
+[format.cpp]
+command = "clang-format"
+args = ["--assume-filename={file}"]
+
+[format.py]
+command = "black"
+args = ["-q", "-"]
+
+[format.go]
+command = "gofmt"
+
+[format.zig]
+command = "zig"
+args = ["fmt", "--stdin"]
+
+[format.ts]
+command = "prettier"
+args = ["--stdin-filepath", "{file}"]
+
+[format.js]
+command = "prettier"
+args = ["--stdin-filepath", "{file}"]
