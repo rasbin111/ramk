@@ -467,15 +467,7 @@ impl Explorer {
             return None;
         }
         self.refresh();
-        enum Menu {
-            Act(Act),
-            Copy,
-            Cut,
-            Paste,
-            Path,
-            Refresh,
-        }
-        let (mut clicked, mut menu) = (None, None);
+        let mut clicked = None;
         egui::SidePanel::left("explorer").default_width(250.0).show(ctx, |ui| {
             let name = self.root.file_name().map_or("/".into(), |n| n.to_string_lossy().into_owned());
             ui.horizontal(|ui| {
@@ -517,25 +509,6 @@ impl Explorer {
                     if response.clicked() {
                         clicked = Some(i);
                     }
-                    response.context_menu(|ui| {
-                        let items = [
-                            ("New File", Menu::Act(Act::NewFile)),
-                            ("New Folder", Menu::Act(Act::NewFolder)),
-                            ("Rename", Menu::Act(Act::Rename)),
-                            ("Delete", Menu::Act(Act::Delete)),
-                            ("Copy", Menu::Copy),
-                            ("Cut", Menu::Cut),
-                            ("Paste", Menu::Paste),
-                            ("Copy Path", Menu::Path),
-                            ("Refresh", Menu::Refresh),
-                        ];
-                        for (label, item) in items {
-                            if ui.button(label).clicked() {
-                                menu = Some((i, item));
-                                ui.close();
-                            }
-                        }
-                    });
                 }
             });
         });
@@ -548,27 +521,6 @@ impl Explorer {
                 Some(true) => self.enter(true).or(Some(Outcome::Focused)),
                 _ => self.enter(false),
             };
-        }
-        if let Some((i, item)) = menu {
-            self.focus = true;
-            self.select(i);
-            outcome = match item {
-                Menu::Act(act) => self.start(act),
-                Menu::Copy | Menu::Cut => {
-                    self.clipboard = Some((self.selected.clone(), matches!(item, Menu::Cut)));
-                    Some(Outcome::Message(format!("Copied {}", self.relative(&self.selected))))
-                }
-                Menu::Paste => self.paste(),
-                Menu::Path => {
-                    ctx.copy_text(self.selected.display().to_string());
-                    Some(Outcome::Message("Full path copied".into()))
-                }
-                Menu::Refresh => {
-                    self.stale = true;
-                    None
-                }
-            }
-            .or(Some(Outcome::Focused));
         }
         outcome
     }

@@ -796,7 +796,10 @@ impl Editor {
             "folder" | "openfolder" => self.open_folder(crate::picker::expand(arg)),
             "saveas" => self.show_picker(Picking::SaveAs),
             "recent" => self.show_picker(Picking::Recent),
-            "menu" => self.config.menu_bar = !self.config.menu_bar,
+            "clear-recent" => {
+                self.recent.clear();
+                self.message = "Recent list cleared".into();
+            }
             "jump-back" => self.jump_back(),
             "undo" => {
                 if !self.buf().undo() {

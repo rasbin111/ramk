@@ -126,7 +126,7 @@ opens. With nothing typed it lists recent files first. Hidden folders,
 
 `Space e` shows the explorer, jumps to the current file in it, and sends your
 keys to it ("keys active"). `q`, `Esc` or `Tab` gives them back. You can
-also use the mouse: click to open or fold, right-click for a menu.
+also click to open or fold.
 
 | Key | Action |
 |---|---|
@@ -161,16 +161,16 @@ The same actions work from the editor:
 
 | How | What |
 |---|---|
-| File menu, or `Space o`, `Ctrl+Shift+o`, `:open` | file browser: click, or type to filter and press Enter |
-| File menu, or `Space O`, `:folder` | pick a folder: it becomes the project, shows in the explorer, and new terminals start there |
-| File menu, or `Space r`, `:recent` | recent files and folders |
+| `Space o`, `Ctrl+Shift+o`, `:open` | file browser: click, or type to filter and press Enter |
+| `Space O`, `:folder` | pick a folder: it becomes the project, shows in the explorer, and new terminals start there |
+| `Space r`, `:recent` | recent files and folders (`:clear-recent` empties the list) |
 | `:open path`, `:e path`, `:folder path` | by path |
 | Drag onto the window | open a file or folder |
 | `ramk path/to/folder` | start in a folder |
 
-Typing a name that does not exist opens a new file by that name. `File >
-Save As...` and `:saveas` use the same browser. The window title shows the
-current file. Hide the menu bar with `"menu_bar": false`; `:menu` toggles it.
+Typing a name that does not exist opens a new file by that name. `:saveas`
+uses the same browser. The window title shows the current file. ramk has no
+menus: everything is a key or a `:` command.
 
 ### Go to definition
 

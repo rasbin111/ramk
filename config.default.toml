@@ -4,8 +4,6 @@
 font_size = 16.0
 tab_width = 4
 line_numbers = true
-# The File and View menus along the top.
-menu_bar = true
 # Shell for the built-in terminal. Empty means your default shell.
 shell = ""
 # The cursor line shows its number, other lines their distance from it.

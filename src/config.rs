@@ -29,7 +29,6 @@ pub struct Config {
     pub font_size: f32,
     pub tab_width: usize,
     pub line_numbers: bool,
-    pub menu_bar: bool,
     pub relative_numbers: bool,
     pub shell: String,
     pub auto_complete: bool,

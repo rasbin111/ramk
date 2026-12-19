@@ -418,9 +418,10 @@ impl Editor {
             let hints = [
                 "ramk",
                 "",
-                "Open a file       Space o      or  File > Open File",
-                "Open a folder     Space O      or  File > Open Folder",
-                "Recent files      Space r      or  File > Open Recent",
+                "Find a file       Space f f",
+                "Open a file       Space o",
+                "Open a folder     Space O",
+                "Recent files      Space r",
                 "Run a command     :            for example  :e notes.txt",
                 "Start typing      i",
             ];
@@ -563,77 +564,6 @@ impl Editor {
         // The folder may have its own settings.
         self.config_time = vec![];
         self.message = format!("Opened folder {}", dir.display());
-    }
-
-    fn menu_bar(&mut self, ctx: &egui::Context) {
-        if !self.config.menu_bar {
-            return;
-        }
-        enum Pick {
-            Command(&'static str),
-            File(PathBuf),
-            Folder(PathBuf),
-            ClearRecent,
-        }
-        fn item(ui: &mut egui::Ui, pick: &mut Option<Pick>, label: &str, hint: &str, what: Pick) {
-            if ui.add(egui::Button::new(label).shortcut_text(hint)).clicked() {
-                *pick = Some(what);
-                ui.close();
-            }
-        }
-        let mut pick = None;
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
-            egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button("File", |ui| {
-                    item(ui, &mut pick, "New Tab", ":tabnew", Pick::Command("tabnew"));
-                    item(ui, &mut pick, "Open File...", "Space o", Pick::Command("open"));
-                    item(ui, &mut pick, "Open Folder...", "Space O", Pick::Command("folder"));
-                    ui.menu_button("Open Recent", |ui| {
-                        let folders = Recent::existing(&self.recent.folders);
-                        let files = Recent::existing(&self.recent.files);
-                        if folders.is_empty() && files.is_empty() {
-                            ui.label("Nothing here yet");
-                        }
-                        for p in folders {
-                            item(ui, &mut pick, &format!("{}/", p.display()), "", Pick::Folder(p.clone()));
-                        }
-                        if !self.recent.folders.is_empty() {
-                            ui.separator();
-                        }
-                        for p in files {
-                            item(ui, &mut pick, &p.display().to_string(), "", Pick::File(p.clone()));
-                        }
-                        ui.separator();
-                        item(ui, &mut pick, "Clear Recent", "", Pick::ClearRecent);
-                    });
-                    ui.separator();
-                    item(ui, &mut pick, "Save", "Ctrl+s", Pick::Command("w"));
-                    item(ui, &mut pick, "Save As...", "", Pick::Command("saveas"));
-                    item(ui, &mut pick, "Close Tab", ":tabclose", Pick::Command("tabclose"));
-                    ui.separator();
-                    item(ui, &mut pick, "Settings", "Space ,", Pick::Command("settings"));
-                    item(ui, &mut pick, "Quit", ":q", Pick::Command("q"));
-                });
-                ui.menu_button("View", |ui| {
-                    item(ui, &mut pick, "File Explorer", "Space e", Pick::Command("toggle-explorer"));
-                    item(ui, &mut pick, "Terminal", "Ctrl+`", Pick::Command("term"));
-                    ui.separator();
-                    item(ui, &mut pick, "Zoom In", "Ctrl +", Pick::Command("zoom-in"));
-                    item(ui, &mut pick, "Zoom Out", "Ctrl -", Pick::Command("zoom-out"));
-                    item(ui, &mut pick, "Reset Zoom", "Ctrl 0", Pick::Command("zoom-reset"));
-                });
-            });
-        });
-        match pick {
-            Some(Pick::Command(command)) => {
-                self.term_focus = false;
-                self.run(command, ctx);
-            }
-            Some(Pick::File(path)) => self.open(path),
-            Some(Pick::Folder(path)) => self.open_folder(path),
-            Some(Pick::ClearRecent) => self.recent.clear(),
-            None => {}
-        }
     }
 
     /// The open-file window, files dropped on the window, and the window title.
@@ -847,7 +777,6 @@ impl eframe::App for Editor {
         if let Some(error) = self.features.sync(ctx, &self.config) {
             self.message = error;
         }
-        self.menu_bar(ctx);
         // Side panels must be added before the central panel.
         if let Some(outcome) = self.explorer.show(ctx) {
             self.explorer_outcome(outcome);
@@ -859,7 +788,7 @@ impl eframe::App for Editor {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(background))
             .show(ctx, |ui| self.draw(ui));
-        // Clicks on menus and tabs must not leave keys going to a button.
+        // Clicks on tabs and the explorer must not leave keys going to a button.
         if self.picker.is_none() {
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
