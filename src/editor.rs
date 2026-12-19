@@ -105,7 +105,7 @@ fn squiggle(painter: &egui::Painter, x0: f32, x1: f32, y: f32, colour: Color32) 
     }
     points.push(pos2(x1, y));
     if points.len() >= 2 {
-        painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
+        painter.add(egui::Shape::line(points, egui::Stroke::new(1.2_f32, colour)));
     }
 }
 
