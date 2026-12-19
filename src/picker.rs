@@ -14,12 +14,15 @@ pub enum Kind {
     SaveAs,
     Recent,
     Find,
+    List,
 }
 
 pub enum Choice {
     File(PathBuf),
     Folder(PathBuf),
     SaveAs(PathBuf),
+    /// A line and column to move to.
+    Goto(usize, usize),
 }
 
 pub struct Picker {
@@ -35,6 +38,8 @@ pub struct Picker {
     focus: bool,
     /// Find: every file under the project, as paths relative to `dir`.
     files: Vec<String>,
+    /// List: where each entry leads, as (line, column).
+    targets: Vec<(usize, usize)>,
     choice: usize,
 }
 
@@ -117,6 +122,7 @@ impl Picker {
             error: String::new(),
             focus: true,
             files: vec![],
+            targets: vec![],
             choice: 0,
         }
     }
@@ -128,26 +134,43 @@ impl Picker {
         picker
     }
 
+    /// A short list you can filter and jump from, such as the diagnostics.
+    pub fn of_items(items: Vec<(String, (usize, usize))>) -> Self {
+        let dir = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        let mut picker = Picker::new(Kind::List, dir, String::new());
+        picker.files = items.iter().map(|i| i.0.clone()).collect();
+        picker.targets = items.into_iter().map(|i| i.1).collect();
+        picker
+    }
+
     /// The best matches, or recent files and then the first files when nothing is typed.
-    fn matches(&self, recent: &Recent) -> Vec<String> {
+    fn matches(&self, recent: &Recent) -> Vec<usize> {
         let query = self.input.trim();
+        let most = if self.kind == Kind::List { 30 } else { 15 };
         if query.is_empty() {
-            let known = |r: &String| self.files.contains(r);
-            let mut top: Vec<String> = recent
-                .files
-                .iter()
-                .filter_map(|p| p.strip_prefix(&self.dir).ok())
-                .map(|p| p.display().to_string())
-                .filter(known)
-                .collect();
-            let rest: Vec<String> = self.files.iter().filter(|f| !top.contains(f)).cloned().collect();
+            let mut top: Vec<usize> = if self.kind == Kind::List {
+                vec![]
+            } else {
+                recent
+                    .files
+                    .iter()
+                    .filter_map(|p| p.strip_prefix(&self.dir).ok())
+                    .filter_map(|p| self.files.iter().position(|f| *f == p.display().to_string()))
+                    .collect()
+            };
+            let rest: Vec<usize> = (0..self.files.len()).filter(|i| !top.contains(i)).take(most).collect();
             top.extend(rest);
-            top.truncate(15);
+            top.truncate(most);
             return top;
         }
-        let mut scored: Vec<_> = self.files.iter().filter_map(|f| score(query, f).map(|s| (s, f))).collect();
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())).then(a.1.cmp(b.1)));
-        scored.into_iter().take(15).map(|(_, f)| f.clone()).collect()
+        let mut scored: Vec<_> = self
+            .files
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| score(query, f).map(|s| (s, i)))
+            .collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then(self.files[a.1].len().cmp(&self.files[b.1].len())).then(a.1.cmp(&b.1)));
+        scored.into_iter().take(most).map(|(_, i)| i).collect()
     }
 
     fn list(&mut self) {
@@ -234,6 +257,7 @@ impl Picker {
             Kind::SaveAs => "Save As",
             Kind::Recent => "Open Recent",
             Kind::Find => "Find File",
+            Kind::List => "Diagnostics",
         };
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             return Some(None);
@@ -246,7 +270,7 @@ impl Picker {
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(520.0)
             .show(ctx, |ui| {
-                if self.kind == Kind::Find {
+                if matches!(self.kind, Kind::Find | Kind::List) {
                     let found = self.matches(recent);
                     ui.input_mut(|i| {
                         if i.consume_key(Modifiers::NONE, Key::ArrowDown) || i.consume_key(Modifiers::CTRL, Key::N) {
@@ -259,7 +283,7 @@ impl Picker {
                     self.choice = self.choice.min(found.len().saturating_sub(1));
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut self.input)
-                            .hint_text("part of a file name or path")
+                            .hint_text(if self.kind == Kind::List { "type to filter" } else { "part of a file name or path" })
                             .desired_width(f32::INFINITY),
                     );
                     if self.focus {
@@ -274,16 +298,20 @@ impl Picker {
                         edit.request_focus();
                     }
                     ui.separator();
-                    for (i, path) in found.iter().enumerate() {
-                        if ui.selectable_label(i == self.choice, path).clicked() || (enter && i == self.choice) {
-                            result = Some(Some(Choice::File(self.dir.join(path))));
+                    for (n, &i) in found.iter().enumerate() {
+                        if ui.selectable_label(n == self.choice, &self.files[i]).clicked() || (enter && n == self.choice) {
+                            result = Some(Some(match self.targets.get(i) {
+                                Some(&(line, col)) => Choice::Goto(line, col),
+                                None => Choice::File(self.dir.join(&self.files[i])),
+                            }));
                         }
                     }
                     if found.is_empty() {
-                        ui.label("No file matches");
+                        ui.label("Nothing matches");
                     }
                     let more = if self.files.len() >= MAX_FILES { " (stopped counting here)" } else { "" };
-                    ui.label(egui::RichText::new(format!("{} files{more}  -  Up/Down, Enter", self.files.len())).small().weak());
+                    let noun = if self.kind == Kind::List { "items" } else { "files" };
+                    ui.label(egui::RichText::new(format!("{} {noun}{more}  -  Up/Down, Enter", self.files.len())).small().weak());
                     return;
                 }
                 if self.kind == Kind::Recent {

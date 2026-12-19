@@ -4,11 +4,20 @@
 font_size = 16.0
 tab_width = 4
 line_numbers = true
+# Files over this size (or with extremely long lines) open in "large file mode":
+# no syntax colours, word suggestions, bracket matching or language server.
+large_file_mb = 8
+# Files over this size are not opened at all.
+max_file_mb = 1024
 # Shell for the built-in terminal. Empty means your default shell.
 shell = ""
 # The cursor line shows its number, other lines their distance from it.
 relative_numbers = true
 auto_complete = true
+# Enter picks the highlighted suggestion while the list is open.
+enter_accepts_completion = true
+# Underline errors and warnings from the language server.
+diagnostics = true
 # Suggest words from your open files, even without a language server.
 word_completion = true
 # Run the formatter for the file type when saving. See [format.*] below.
@@ -20,6 +29,10 @@ syntax_theme = "base16-eighties.dark"
 
 [theme]
 bracket = "#515c6a"
+error = "#e06c75"
+warning = "#e5c07b"
+info = "#61afef"
+hint = "#6a6a6a"
 background = "#1e1e1e"
 foreground = "#d4d4d4"
 cursor = "#ffcc00"
@@ -60,6 +73,9 @@ dim = "#6a6a6a"
 [normal]
 " e" = ":toggle-explorer"
 " ff" = ":find"
+" d" = ":diagnostic"
+" D" = ":diagnostics"
+" E" = ":explorer-focus"
 " fn" = ":newfile"
 " fN" = ":newfolder"
 " fr" = ":rename"

@@ -534,7 +534,7 @@ impl Editor {
             self.pending.clear();
             return self.run(command, ctx);
         }
-        if matches!(rest, ['g'] | ['z'] | ['f' | 't' | 'F' | 'T' | 'r']) || (visual && matches!(rest, ['i' | 'a'])) {
+        if matches!(rest, ['g'] | ['z'] | [']'] | ['['] | ['f' | 't' | 'F' | 'T' | 'r']) || (visual && matches!(rest, ['i' | 'a'])) {
             return;
         }
         self.pending.clear();
@@ -635,6 +635,10 @@ impl Editor {
                 });
                 buf.cursors.iter_mut().for_each(|c| c.pos = c.pos.saturating_sub(1));
             }
+            [']', 'd'] => self.jump_diagnostic(true, false),
+            ['[', 'd'] => self.jump_diagnostic(false, false),
+            [']', 'e'] => self.jump_diagnostic(true, true),
+            ['[', 'e'] => self.jump_diagnostic(false, true),
             ['z', 'c'] => buf.fold_cursors(false),
             ['z', 'a'] => buf.fold_cursors(true),
             ['z', 'o'] => buf.open_folds_at_cursors(),
@@ -844,6 +848,11 @@ impl Editor {
                 }
             }
             "toggle-explorer" | "Ex" | "explorer" if arg.is_empty() => self.toggle_explorer(),
+            "explorer-focus" => self.focus_explorer(),
+            "diagnostic" | "diag" => self.show_diagnostic_details(),
+            "diagnostics" => self.list_diagnostics(),
+            "next-diagnostic" => self.jump_diagnostic(true, false),
+            "prev-diagnostic" => self.jump_diagnostic(false, false),
             "explorer" => {
                 let dir = crate::picker::expand(arg);
                 if dir.is_dir() {
@@ -1017,10 +1026,9 @@ impl Editor {
                     self.navigated = true;
                     return self.selected = (self.selected + count - 1) % count;
                 }
-                // Enter only picks once you have moved in the list, so it
-                // still means a new line while words are being suggested.
+                // Enter picks too, unless "enter_accepts_completion" is off.
                 "Tab" | "C-y" => return self.accept_completion(),
-                "Enter" if self.navigated => return self.accept_completion(),
+                "Enter" if self.navigated || self.config.enter_accepts_completion => return self.accept_completion(),
                 _ => {}
             }
         }
@@ -1210,6 +1218,27 @@ impl Editor {
             return;
         }
         let (events, held) = ctx.input(|i| (i.events.clone(), i.modifiers));
+        // The problem details window takes keys while it is open.
+        if let Some(items) = &self.detail {
+            let mut close = false;
+            for event in &events {
+                match event {
+                    Event::Key { key: Key::Escape | Key::Enter, pressed: true, .. } => close = true,
+                    Event::Text(t) if t == "q" || t == " " => close = true,
+                    Event::Text(t) if t == "y" => {
+                        let all: Vec<String> = items.iter().map(|d| d.message.clone()).collect();
+                        ctx.copy_text(all.join("\n\n"));
+                        self.message = "Copied".into();
+                        close = true;
+                    }
+                    _ => {}
+                }
+            }
+            if close {
+                self.detail = None;
+            }
+            return;
+        }
         for event in events {
             if self.term_focus {
                 // Only the terminal toggle and zoom are kept from the shell.

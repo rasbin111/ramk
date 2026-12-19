@@ -22,7 +22,38 @@ pub struct Location {
     pub character: usize,
 }
 
+/// A problem the language server found. Positions count UTF-16 code units.
+#[derive(Clone, Debug)]
+pub struct Diagnostic {
+    pub line: usize,
+    pub col: usize,
+    pub end_line: usize,
+    pub end_col: usize,
+    /// 1 error, 2 warning, 3 information, 4 hint.
+    pub severity: u8,
+    pub message: String,
+    pub source: String,
+    pub code: String,
+    pub related: Vec<String>,
+}
+
+impl Diagnostic {
+    pub fn label(&self) -> &'static str {
+        match self.severity {
+            1 => "error",
+            2 => "warning",
+            3 => "info",
+            _ => "hint",
+        }
+    }
+
+    pub fn first_line(&self) -> &str {
+        self.message.lines().next().unwrap_or("")
+    }
+}
+
 pub enum Reply {
+    Diagnostics(PathBuf, Vec<Diagnostic>),
     Completion(Vec<Item>),
     Definition(Option<Location>),
 }
@@ -144,9 +175,10 @@ impl Lsp {
             json!({
                 "processId": std::process::id(),
                 "rootUri": uri(&root),
-                "capabilities": { "textDocument": { "completion": {
-                    "completionItem": { "snippetSupport": false }
-                }}}
+                "capabilities": { "textDocument": {
+                    "completion": { "completionItem": { "snippetSupport": false } },
+                    "publishDiagnostics": { "relatedInformation": true }
+                }}
             }),
         );
         Ok(lsp)
@@ -223,6 +255,12 @@ impl Lsp {
                     };
                     self.send(json!({ "jsonrpc": "2.0", "id": id, "result": reply }));
                 }
+                if method == "textDocument/publishDiagnostics" {
+                    let params = &msg["params"];
+                    if let Some(path) = params["uri"].as_str().and_then(path_from_uri) {
+                        replies.push(Reply::Diagnostics(path, parse_diagnostics(&params["diagnostics"])));
+                    }
+                }
                 continue;
             }
             let id = id.and_then(|v| v.as_i64());
@@ -237,6 +275,44 @@ impl Lsp {
         }
         replies
     }
+}
+
+fn parse_diagnostics(list: &Value) -> Vec<Diagnostic> {
+    let number = |v: &Value| v.as_u64().unwrap_or(0) as usize;
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            let (start, end) = (&d["range"]["start"], &d["range"]["end"]);
+            let code = match &d["code"] {
+                Value::String(s) => s.clone(),
+                Value::Number(n) => n.to_string(),
+                _ => String::new(),
+            };
+            let related = d["relatedInformation"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|r| {
+                    let file = r["location"]["uri"].as_str().and_then(path_from_uri);
+                    let name = file.as_ref().and_then(|p| p.file_name()).map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                    let line = number(&r["location"]["range"]["start"]["line"]) + 1;
+                    format!("{name}:{line}  {}", r["message"].as_str().unwrap_or(""))
+                })
+                .collect();
+            Some(Diagnostic {
+                line: number(&start["line"]),
+                col: number(&start["character"]),
+                end_line: number(&end["line"]),
+                end_col: number(&end["character"]),
+                severity: d["severity"].as_u64().unwrap_or(1) as u8,
+                message: d["message"].as_str()?.to_string(),
+                source: d["source"].as_str().unwrap_or("").to_string(),
+                code,
+                related,
+            })
+        })
+        .collect()
 }
 
 fn parse_items(result: &Value) -> Vec<Item> {
@@ -270,6 +346,23 @@ impl Drop for Lsp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_diagnostics() {
+        let list = json!([
+            { "range": { "start": { "line": 2, "character": 4 }, "end": { "line": 2, "character": 9 } },
+              "severity": 2, "message": "unused variable\nhelp: remove it", "source": "rustc", "code": "unused_variables",
+              "relatedInformation": [{ "location": { "uri": "file:///tmp/a.rs", "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 1 } } }, "message": "defined here" }] },
+            { "range": { "start": { "line": 5, "character": 0 }, "end": { "line": 5, "character": 1 } }, "message": "boom", "code": 42 },
+            { "range": {} }
+        ]);
+        let found = parse_diagnostics(&list);
+        assert_eq!(found.len(), 2); // the one with no message is skipped
+        assert_eq!((found[0].line, found[0].col, found[0].end_col, found[0].severity), (2, 4, 9, 2));
+        assert_eq!(found[0].first_line(), "unused variable");
+        assert_eq!(found[0].related, ["a.rs:1  defined here"]);
+        assert_eq!((found[1].severity, found[1].code.as_str(), found[1].label()), (1, "42", "error"));
+    }
 
     #[test]
     fn reads_a_definition_reply() {

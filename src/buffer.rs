@@ -37,6 +37,8 @@ pub struct Buffer {
     pub id: u64,
     /// First lines of the folds that are closed.
     pub folds: BTreeSet<usize>,
+    /// Opened in large file mode: the slow extras are off.
+    pub large: bool,
     pub text: Rope,
     pub path: Option<PathBuf>,
     pub cursors: Vec<Cursor>,
@@ -57,6 +59,7 @@ impl Buffer {
         Buffer {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             folds: BTreeSet::new(),
+            large: false,
             text: Rope::from_str(text),
             path,
             cursors: vec![Cursor::at(0)],
@@ -71,14 +74,29 @@ impl Buffer {
         }
     }
 
-    pub fn open(path: PathBuf) -> io::Result<Self> {
+    /// `large_bytes` and `max_bytes` come from the settings.
+    pub fn open(path: PathBuf, large_bytes: u64, max_bytes: u64) -> io::Result<Self> {
         let path = std::path::absolute(path)?;
+        if let Ok(meta) = fs::metadata(&path) {
+            if meta.len() > max_bytes {
+                return Err(io::Error::other(format!(
+                    "{} MB is over the limit of {} MB (setting \"max_file_mb\")",
+                    meta.len() / 1_000_000,
+                    max_bytes / 1_000_000
+                )));
+            }
+        }
         let text = match fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
         };
-        Ok(Self::new(&text, Some(path)))
+        let mut buf = Self::new(&text, Some(path));
+        let bytes = text.len() as u64;
+        // Minified files are one huge line: that is large however short the file.
+        let long_lines = bytes > 100_000 && bytes / buf.text.len_lines() as u64 > 1000;
+        buf.large = bytes > large_bytes || long_lines;
+        Ok(buf)
     }
 
     pub fn save(&mut self) -> io::Result<()> {
@@ -481,28 +499,61 @@ impl Buffer {
     }
 
     /// First occurrence of `needle` at or after `from`, wrapping around.
+    /// Searches line by line, so a huge file is never copied.
     pub fn find(&self, needle: &str, from: usize) -> Option<usize> {
         if needle.is_empty() {
             return None;
         }
-        let hay = self.text.to_string();
-        let byte = self.text.char_to_byte(from.min(self.text.len_chars()));
-        let found = hay[byte..]
-            .find(needle)
-            .map(|i| i + byte)
-            .or_else(|| hay.find(needle))?;
-        Some(self.text.byte_to_char(found))
+        if needle.contains('\n') {
+            let hay = self.text.to_string();
+            let byte = self.text.char_to_byte(from.min(self.text.len_chars()));
+            let found = hay[byte..].find(needle).map(|i| i + byte).or_else(|| hay.find(needle))?;
+            return Some(self.text.byte_to_char(found));
+        }
+        let lines = self.text.len_lines();
+        let from = from.min(self.text.len_chars());
+        let first = self.text.char_to_line(from);
+        // One extra step comes back to the first line, for matches before `from`.
+        for step in 0..=lines {
+            let line = (first + step) % lines;
+            let start = self.text.line_to_char(line);
+            let text = self.text.line(line).to_string();
+            let skip = if step == 0 { text.char_indices().nth(from - start).map_or(text.len(), |(b, _)| b) } else { 0 };
+            if let Some(i) = text[skip..].find(needle) {
+                return Some(start + text[..skip + i].chars().count());
+            }
+        }
+        None
     }
 
-    /// Last occurrence of `needle` before `from`, wrapping around.
+    /// Last occurrence of `needle` that starts before `from`, wrapping around.
     pub fn rfind(&self, needle: &str, from: usize) -> Option<usize> {
         if needle.is_empty() {
             return None;
         }
-        let hay = self.text.to_string();
-        let byte = self.text.char_to_byte(from.min(self.text.len_chars()));
-        let found = hay[..byte].rfind(needle).or_else(|| hay.rfind(needle))?;
-        Some(self.text.byte_to_char(found))
+        if needle.contains('\n') {
+            let hay = self.text.to_string();
+            let byte = self.text.char_to_byte(from.min(self.text.len_chars()));
+            let found = hay[..byte].rfind(needle).or_else(|| hay.rfind(needle))?;
+            return Some(self.text.byte_to_char(found));
+        }
+        let lines = self.text.len_lines();
+        let from = from.min(self.text.len_chars());
+        let first = self.text.char_to_line(from);
+        for step in 0..=lines {
+            let line = (first + lines - step % lines) % lines;
+            let start = self.text.line_to_char(line);
+            let text = self.text.line(line).to_string();
+            let before = if step == 0 {
+                text.char_indices().nth(from - start).map_or(text.len(), |(b, _)| b)
+            } else {
+                usize::MAX
+            };
+            if let Some(i) = text.match_indices(needle).map(|(i, _)| i).filter(|&i| i < before).last() {
+                return Some(start + text[..i].chars().count());
+            }
+        }
+        None
     }
 
     /// Select the word under the cursor, then add a cursor at each next match.
@@ -611,5 +662,20 @@ mod tests {
         let ranges: Vec<_> = b.cursors.iter().map(|c| b.selection(c)).collect();
         b.edit(|_, i, _| (ranges[i].0, ranges[i].1, "bar".into()));
         assert_eq!(b.text.to_string(), "bar x bar y bar");
+    }
+
+    #[test]
+    fn searches_forward_and_back_with_wrapping() {
+        let b = Buffer::new("one two\nthree one\nfour", None);
+        assert_eq!(b.find("one", 0), Some(0));
+        assert_eq!(b.find("one", 1), Some(14));
+        assert_eq!(b.find("one", 15), Some(0)); // wraps
+        assert_eq!(b.find("four", 0), Some(18));
+        assert_eq!(b.find("two\nthree", 0), Some(4)); // across lines
+        assert_eq!(b.find("zzz", 0), None);
+        assert_eq!(b.rfind("one", 14), Some(0));
+        assert_eq!(b.rfind("one", 0), Some(14)); // wraps backwards
+        assert_eq!(b.rfind("t", 12), Some(8));
+        assert_eq!(b.rfind("zzz", 5), None);
     }
 }

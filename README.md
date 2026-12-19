@@ -102,9 +102,29 @@ unmatched one turns red. `%` jumps to the pair. Colour: `theme.bracket`.
 
 Even without a language server, typing two letters suggests words from all
 open files. Language server results come first when there is one.
-`Tab` or `Ctrl+y` picks. `Enter` picks only after you moved in the list with
-the arrow keys or `Ctrl+n` / `Ctrl+p`, so it stays a new line otherwise.
-Turn it off with `"word_completion": false`.
+`Enter`, `Tab` or `Ctrl+y` picks the highlighted one; `Up`/`Down` or
+`Ctrl+n` / `Ctrl+p` move in the list, and `Esc` closes it. If you would rather
+`Enter` always means a new line, set `"enter_accepts_completion": false`
+(`Tab` still picks). Turn the suggestions off with `"word_completion": false`.
+
+### Problems from the language server
+
+When a language server is set up for the file type, its errors and warnings
+show in the editor: a wavy underline, a coloured dot beside the line number,
+`E2 W1` counts in the status line, and the message for the current line when
+the status line has nothing else to say. Colours: `theme.error`, `theme.warning`,
+`theme.info`, `theme.hint`. Turn it off with `"diagnostics": false`.
+
+| Keys | Action |
+|---|---|
+| `Space d` | details of the problems on this line: full message, source, code, related places. `y` copies the text, `Esc` closes |
+| `]d` / `[d` | next / previous problem |
+| `]e` / `[e` | next / previous error only |
+| `Space D` | list every problem in the file; type to filter, `Enter` jumps |
+
+The server updates its problems a moment after you type, so underlines can lag
+behind an edit. (`:diagnostic`, `:diagnostics`, `:next-diagnostic` and
+`:prev-diagnostic` do the same.)
 
 ### Format on save
 
@@ -124,8 +144,13 @@ opens. With nothing typed it lists recent files first. Hidden folders,
 
 ### File explorer
 
-`Space e` shows the explorer, jumps to the current file in it, and sends your
-keys to it ("keys active"). `q`, `Esc` or `Tab` gives them back. You can
+The explorer is drawn in the editor's own font and size (including a font set
+with `font_file`), and zooming scales it with everything else.
+
+`Space e` shows the explorer, or hides it if it is showing. When it appears it
+jumps to the current file and sends your keys to it ("keys active"); `q`,
+`Esc` or `Tab` gives them back to the editor without hiding it, and `Space E`
+(or a click) takes them again. Inside the explorer `Space e` hides it. You can
 also click to open or fold.
 
 | Key | Action |
@@ -210,9 +235,9 @@ arrows move, `Tab`, `Enter` or `Ctrl+y` accept. `Esc` leaves insert mode.
 
 | Keys | Action |
 |---|---|
-| `Space e` or `Ctrl+Shift+e` | open the file explorer with keys active (press again to hide it) |
+| `Space e` or `Ctrl+Shift+e` | show or hide the file explorer (`Space E` moves your keys into it) |
 | `Space w` or `Ctrl+s` | save |
-| `Ctrl +` / `Ctrl -` / `Ctrl 0` | zoom in / out / reset (also Ctrl+wheel) |
+| `Ctrl +` / `Ctrl -` / `Ctrl 0` | zoom in / out / reset the whole window: text, explorer, tabs, status line, terminal and pop-ups (also Ctrl+wheel) |
 | `H` / `L` | start / end of line |
 
 ### Copy, cut and paste
@@ -283,6 +308,30 @@ listed in `config.default.toml`.
 | `src/format.rs` | format on save |
 | `src/lsp.rs` | LSP client |
 | `src/config.rs` | settings loading (JSON over built-in defaults) |
+
+## Large files
+
+Files over 8 MB, and files with very long lines (minified code, one-line JSON),
+open in large file mode: no syntax colours, word suggestions, bracket matching
+or language server, which are the things that get slow. Editing, searching,
+folding and scrolling still work, and a line a megabyte long is drawn as
+quickly as a short one. Only the part of a long line that is on screen is
+drawn, so very long lines scroll sideways with `h`, `l` and `$`.
+
+Colours in normal files are worked out a few milliseconds at a time, so jumping
+far into a big file never freezes the window (colours near the jump may be a
+little off until you scroll). Changes reach the language server a few times a
+second rather than on every key.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `large_file_mb` | `8` | size where large file mode starts |
+| `max_file_mb` | `1024` | files bigger than this are not opened |
+
+Loading is done before the window answers, so a file of several hundred
+megabytes takes a moment to appear. To see where time goes, start ramk with
+the environment variable `RAMK_TRACE=1`: slow frames and load times are
+printed to the terminal.
 
 ## Limits
 

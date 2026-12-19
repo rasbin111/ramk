@@ -1,5 +1,5 @@
 //! The file explorer: a side panel driven by keys (like nvim-tree) or the mouse.
-use eframe::egui::{self, Event, Key, Modifiers, RichText};
+use eframe::egui::{self, Event, FontId, Key, Modifiers, RichText};
 use std::{
     collections::HashSet,
     fs,
@@ -39,6 +39,8 @@ pub enum Outcome {
     Leave,
     /// The explorer was clicked.
     Focused,
+    /// Hide the explorer (Space e).
+    Hide,
 }
 
 pub struct Explorer {
@@ -55,6 +57,7 @@ pub struct Explorer {
     clipboard: Option<(PathBuf, bool)>,
     prompt: Option<Prompt>,
     after_g: bool,
+    after_space: bool,
     scroll_to_selected: bool,
 }
 
@@ -67,6 +70,7 @@ fn walk(dir: &Path, depth: usize, open: &HashSet<PathBuf>, hidden: bool, rows: &
         .into_iter()
         .flatten()
         .flatten()
+        .take(5000) // a folder with more would make every refresh slow
         .map(|e| (e.path(), e.file_name().to_string_lossy().into_owned()))
         .filter(|(_, name)| hidden || !ignored(name))
         .map(|(path, name)| (path.is_dir(), path, name))
@@ -154,6 +158,7 @@ impl Explorer {
             clipboard: None,
             prompt: None,
             after_g: false,
+            after_space: false,
             scroll_to_selected: true,
         }
     }
@@ -375,7 +380,10 @@ impl Explorer {
             return None;
         }
         let after_g = std::mem::take(&mut self.after_g);
+        let after_space = std::mem::take(&mut self.after_space);
         match c {
+            'e' if after_space => return Some(Outcome::Hide),
+            ' ' => self.after_space = true,
             'j' => self.step(1),
             'k' => self.step(-1),
             'g' if after_g => self.select(0),
@@ -461,23 +469,25 @@ impl Explorer {
         }
     }
 
-    /// Draw the panel. Returns what the mouse did, if anything.
-    pub fn show(&mut self, ctx: &egui::Context) -> Option<Outcome> {
+    /// Draw the panel in the editor's font. Returns what the mouse did, if anything.
+    pub fn show(&mut self, ctx: &egui::Context, font: &FontId) -> Option<Outcome> {
         if !self.visible {
             return None;
         }
         self.refresh();
         let mut clicked = None;
-        egui::SidePanel::left("explorer").default_width(250.0).show(ctx, |ui| {
+        let small = font.size * 0.8;
+        egui::SidePanel::left("explorer").default_width(280.0).show(ctx, |ui| {
+            ui.style_mut().override_font_id = Some(font.clone());
             let name = self.root.file_name().map_or("/".into(), |n| n.to_string_lossy().into_owned());
             ui.horizontal(|ui| {
                 ui.strong(name);
                 if self.focus {
-                    ui.label(RichText::new("keys active").small().color(egui::Color32::from_rgb(0xff, 0xcc, 0x00)));
+                    ui.label(RichText::new("keys active").size(small).color(egui::Color32::from_rgb(0xff, 0xcc, 0x00)));
                 }
             });
             if self.focus && self.prompt.is_none() {
-                ui.label(RichText::new("a file  A folder  r rename  d delete  c copy  x cut  p paste  q back").small().weak());
+                ui.label(RichText::new("a file  A folder  r rename  d delete  c copy  x cut  p paste  q back  Space e hide").size(small).weak());
             }
             if let Some(prompt) = &self.prompt {
                 let label = match prompt.act {
@@ -486,7 +496,7 @@ impl Explorer {
                     Act::Rename => "Rename to".to_string(),
                     Act::Delete => format!("Delete {} for good? y / n", self.relative(&prompt.target)),
                 };
-                ui.label(RichText::new(label).small());
+                ui.label(RichText::new(label).size(small));
                 if prompt.act != Act::Delete {
                     ui.monospace(format!("> {}_", prompt.text));
                 }
