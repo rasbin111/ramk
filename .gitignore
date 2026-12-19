@@ -1,0 +1,19 @@
+# Build output
+/target/
+
+# Editors and tools
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Your own settings for this folder, if you do not want to share them
+# .ramk/
+
+# Cargo.lock is kept on purpose: ramk is a program, and
+# `cargo install --locked` needs it.
