@@ -1,9 +1,10 @@
 //! A small file browser for opening files and folders and for "Save As".
 use crate::recent::Recent;
-use eframe::egui::{self, Align2, Key};
+use eframe::egui::{self, Align2, Key, Modifiers};
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -12,6 +13,7 @@ pub enum Kind {
     OpenFolder,
     SaveAs,
     Recent,
+    Find,
 }
 
 pub enum Choice {
@@ -31,6 +33,60 @@ pub struct Picker {
     show_hidden: bool,
     error: String,
     focus: bool,
+    /// Find: every file under the project, as paths relative to `dir`.
+    files: Vec<String>,
+    choice: usize,
+}
+
+const MAX_FILES: usize = 20_000;
+
+/// Files under `root`, skipping hidden folders, `target` and `node_modules`.
+fn scan(root: &Path) -> Vec<String> {
+    let start = Instant::now();
+    let (mut found, mut stack) = (vec![], vec![root.to_path_buf()]);
+    while let Some(dir) = stack.pop() {
+        if found.len() >= MAX_FILES || start.elapsed() > Duration::from_secs(1) {
+            break;
+        }
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "target" || name == "node_modules" {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(entry.path());
+            } else if let Ok(relative) = entry.path().strip_prefix(root) {
+                found.push(relative.display().to_string());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// How well `query` matches `path`, if its letters appear in order.
+fn score(query: &str, path: &str) -> Option<i32> {
+    let q: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    let p: Vec<char> = path.to_lowercase().chars().collect();
+    let name_start = p.iter().rposition(|c| matches!(c, '/' | '\\')).map_or(0, |i| i + 1);
+    let (mut next, mut points, mut last) = (0, 0, None::<usize>);
+    for (i, c) in p.iter().enumerate() {
+        if next < q.len() && *c == q[next] {
+            points += 10;
+            if last.is_some_and(|l| l + 1 == i) {
+                points += 15;
+            }
+            if i == 0 || matches!(p[i - 1], '/' | '\\' | '_' | '-' | '.' | ' ') {
+                points += 10;
+            }
+            if i >= name_start {
+                points += 5;
+            }
+            last = Some(i);
+            next += 1;
+        }
+    }
+    (next == q.len()).then(|| points - p.len() as i32 / 4)
 }
 
 pub fn expand(path: &str) -> PathBuf {
@@ -60,7 +116,38 @@ impl Picker {
             show_hidden: false,
             error: String::new(),
             focus: true,
+            files: vec![],
+            choice: 0,
         }
+    }
+
+    /// Search for a file by part of its path, starting with `query`.
+    pub fn finder(root: PathBuf, query: String) -> Self {
+        let mut picker = Picker::new(Kind::Find, root.clone(), query);
+        picker.files = scan(&root);
+        picker
+    }
+
+    /// The best matches, or recent files and then the first files when nothing is typed.
+    fn matches(&self, recent: &Recent) -> Vec<String> {
+        let query = self.input.trim();
+        if query.is_empty() {
+            let known = |r: &String| self.files.contains(r);
+            let mut top: Vec<String> = recent
+                .files
+                .iter()
+                .filter_map(|p| p.strip_prefix(&self.dir).ok())
+                .map(|p| p.display().to_string())
+                .filter(known)
+                .collect();
+            let rest: Vec<String> = self.files.iter().filter(|f| !top.contains(f)).cloned().collect();
+            top.extend(rest);
+            top.truncate(15);
+            return top;
+        }
+        let mut scored: Vec<_> = self.files.iter().filter_map(|f| score(query, f).map(|s| (s, f))).collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())).then(a.1.cmp(b.1)));
+        scored.into_iter().take(15).map(|(_, f)| f.clone()).collect()
     }
 
     fn list(&mut self) {
@@ -146,6 +233,7 @@ impl Picker {
             Kind::OpenFolder => "Open Folder",
             Kind::SaveAs => "Save As",
             Kind::Recent => "Open Recent",
+            Kind::Find => "Find File",
         };
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             return Some(None);
@@ -158,6 +246,46 @@ impl Picker {
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(520.0)
             .show(ctx, |ui| {
+                if self.kind == Kind::Find {
+                    let found = self.matches(recent);
+                    ui.input_mut(|i| {
+                        if i.consume_key(Modifiers::NONE, Key::ArrowDown) || i.consume_key(Modifiers::CTRL, Key::N) {
+                            self.choice += 1;
+                        }
+                        if i.consume_key(Modifiers::NONE, Key::ArrowUp) || i.consume_key(Modifiers::CTRL, Key::P) {
+                            self.choice = self.choice.saturating_sub(1);
+                        }
+                    });
+                    self.choice = self.choice.min(found.len().saturating_sub(1));
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut self.input)
+                            .hint_text("part of a file name or path")
+                            .desired_width(f32::INFINITY),
+                    );
+                    if self.focus {
+                        edit.request_focus();
+                        self.focus = false;
+                    }
+                    if edit.changed() {
+                        self.choice = 0;
+                    }
+                    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    if enter {
+                        edit.request_focus();
+                    }
+                    ui.separator();
+                    for (i, path) in found.iter().enumerate() {
+                        if ui.selectable_label(i == self.choice, path).clicked() || (enter && i == self.choice) {
+                            result = Some(Some(Choice::File(self.dir.join(path))));
+                        }
+                    }
+                    if found.is_empty() {
+                        ui.label("No file matches");
+                    }
+                    let more = if self.files.len() >= MAX_FILES { " (stopped counting here)" } else { "" };
+                    ui.label(egui::RichText::new(format!("{} files{more}  -  Up/Down, Enter", self.files.len())).small().weak());
+                    return;
+                }
                 if self.kind == Kind::Recent {
                     let (folders, files) = (Recent::existing(&recent.folders), Recent::existing(&recent.files));
                     if folders.is_empty() && files.is_empty() {
@@ -303,5 +431,13 @@ mod tests {
         assert!(p.enter().is_none()); // goes into the folder
         assert!(p.dir.ends_with("sub"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fuzzy_scores_prefer_tight_matches() {
+        assert!(score("main", "src/main.rs") > score("main", "docs/remaining.txt"));
+        assert!(score("mrs", "src/main.rs").is_some());
+        assert!(score("xyz", "src/main.rs").is_none());
+        assert!(score("pk", "src/picker.rs") > score("pk", "src/zebra_park_cities.rs"));
     }
 }

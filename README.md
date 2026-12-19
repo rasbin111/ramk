@@ -1,7 +1,7 @@
 # ramk
 
 A minimal GUI editor in Rust with Vim keys, LSP completion, multiple cursors,
-syntax highlighting, a file explorer, zoom, custom fonts and a TOML config.
+syntax highlighting, a file explorer, a file finder, zoom, custom fonts and JSON settings.
 
 ## Install
 
@@ -114,6 +114,49 @@ installed: `rustfmt`, `clang-format`, `black`, `gofmt`, `zig fmt` and
 the message line says why. `:format` formats without saving. Turn it off with
 `"format_on_save": false`, or add your own under `"format"`.
 
+### Finding a file
+
+`Space f f`, `Ctrl+p` or `:find` opens a finder for every file in the project
+(the folder you opened). Type a few letters of the name or path, in order:
+`mn` finds `src/main.rs`. `Up`/`Down` or `Ctrl+n`/`Ctrl+p` choose, `Enter`
+opens. With nothing typed it lists recent files first. Hidden folders,
+`target` and `node_modules` are skipped, and it stops at 20,000 files.
+
+### File explorer
+
+`Space e` shows the explorer, jumps to the current file in it, and sends your
+keys to it ("keys active"). `q`, `Esc` or `Tab` gives them back. You can
+also use the mouse: click to open or fold, right-click for a menu.
+
+| Key | Action |
+|---|---|
+| `j` `k` or arrows | move |
+| `l`, `o`, `Enter` | open a file, or open a folder |
+| `h` | close the folder, or go to the parent |
+| `gg` `G` | first / last |
+| `a` | new file (end the name with `/` for a folder; `src/x.rs` makes `src` too) |
+| `A` | new folder |
+| `r` or `F2` | rename |
+| `d` or `Delete` | delete, then `y` to confirm (it is not recoverable) |
+| `c` `x` `p` | copy, cut, paste into the selected folder |
+| `y` / `Y` | copy the path / the full path |
+| `C` / `u` | make the selected folder the root / go up one level |
+| `H` | show or hide hidden files |
+| `R` | refresh |
+
+New items go in the selected folder, or beside the selected file. Renaming or
+moving a file updates its open tab.
+
+The same actions work from the editor:
+
+| Keys or command | Action |
+|---|---|
+| `Space f n`, `:newfile` | new file next to the current one |
+| `Space f N`, `:newfolder` | new folder next to the current file |
+| `Space f r`, `:rename` | rename the current file |
+| `:newfile path/name.rs` | create it under the project folder and open it |
+| `:newfolder path/dir`, `:mkdir path/dir` | create folders |
+
 ### Opening files and folders
 
 | How | What |
@@ -167,7 +210,7 @@ arrows move, `Tab`, `Enter` or `Ctrl+y` accept. `Esc` leaves insert mode.
 
 | Keys | Action |
 |---|---|
-| `Space e` | show or hide the file explorer (click to open) |
+| `Space e` or `Ctrl+Shift+e` | open the file explorer with keys active (press again to hide it) |
 | `Space w` or `Ctrl+s` | save |
 | `Ctrl +` / `Ctrl -` / `Ctrl 0` | zoom in / out / reset (also Ctrl+wheel) |
 | `H` / `L` | start / end of line |
@@ -232,7 +275,8 @@ listed in `config.default.toml`.
 | `src/editor.rs` | window, drawing, language server handling |
 | `src/editor/vim.rs` | modes, motions, operators, commands |
 | `src/buffer.rs` | text, cursors, undo |
-| `src/features.rs` | zoom, fonts, highlighting, explorer |
+| `src/features.rs` | zoom, fonts, highlighting |
+| `src/explorer.rs` | file explorer |
 | `src/terminal.rs` | built-in terminal |
 | `src/picker.rs` | file browser window |
 | `src/recent.rs` | recent files and folders |

@@ -3,6 +3,7 @@
 mod buffer;
 mod config;
 mod editor;
+mod explorer;
 mod features;
 mod format;
 mod lsp;

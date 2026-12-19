@@ -1,5 +1,6 @@
 //! Vim modes, motions, operators and ":" commands.
 use super::{Ask, Editor};
+use crate::explorer::Act;
 use crate::picker::Kind as Picking;
 use crate::{
     buffer::{Buffer, Cursor},
@@ -839,8 +840,33 @@ impl Editor {
                     self.navigated = false;
                 }
             }
-            "explorer" if arg.is_empty() => self.run("toggle-explorer", ctx),
-            "Ex" => self.run("toggle-explorer", ctx),
+            "toggle-explorer" | "Ex" | "explorer" if arg.is_empty() => self.toggle_explorer(),
+            "explorer" => {
+                let dir = crate::picker::expand(arg);
+                if dir.is_dir() {
+                    self.explorer.set_root(dir);
+                } else {
+                    self.message = "Not a folder".into();
+                }
+            }
+            "find" | "ff" => self.show_finder(arg),
+            "newfile" | "touch" | "newfolder" | "mkdir" if !arg.is_empty() => {
+                let folder = matches!(name, "newfolder" | "mkdir");
+                let base = std::env::current_dir().unwrap_or_default();
+                match crate::explorer::create(&base, arg, folder) {
+                    Ok(path) => {
+                        self.explorer.reveal(&path);
+                        self.message = format!("Created {}", path.display());
+                        if !folder && !arg.ends_with('/') {
+                            self.open(path);
+                        }
+                    }
+                    Err(e) => self.message = e,
+                }
+            }
+            "newfile" => self.explorer_prompt(Act::NewFile),
+            "newfolder" | "mkdir" => self.explorer_prompt(Act::NewFolder),
+            "rename" => self.explorer_prompt(Act::Rename),
             "term" | "terminal" => self.toggle_terminal(ctx),
             "set" if arg == "rnu" => self.config.relative_numbers = true,
             "set" if arg == "nornu" => self.config.relative_numbers = false,
@@ -1197,6 +1223,24 @@ impl Editor {
                     self.run(&command, ctx);
                 } else if let Some(terminal) = &mut self.terminal {
                     terminal.event(ctx, &event, held);
+                }
+                continue;
+            }
+            if self.explorer.focus && self.explorer.visible {
+                // Shortcuts that work anywhere are kept; the rest is for the tree.
+                let ours = match &event {
+                    Event::Key { key, pressed: true, modifiers, .. } => self
+                        .config
+                        .keys
+                        .get(&chord(*key, *modifiers))
+                        .filter(|c| *c == "term" || *c == "toggle-explorer" || c.starts_with("zoom"))
+                        .cloned(),
+                    _ => None,
+                };
+                if let Some(command) = ours {
+                    self.run(&command, ctx);
+                } else if let Some(outcome) = self.explorer.event(ctx, &event, held) {
+                    self.explorer_outcome(outcome);
                 }
                 continue;
             }

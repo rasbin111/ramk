@@ -1,0 +1,10 @@
+/Users/rgt/softwares/ramk/target/release/build/owned_ttf_parser/0c820d02ebbaccb8/out/owned_ttf_parser-0c820d02ebbaccb8.d: /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/Users/rgt/softwares/ramk/target/release/build/owned_ttf_parser/0c820d02ebbaccb8/out/libowned_ttf_parser-0c820d02ebbaccb8.rlib: /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/Users/rgt/softwares/ramk/target/release/build/owned_ttf_parser/0c820d02ebbaccb8/out/libowned_ttf_parser-0c820d02ebbaccb8.rmeta: /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs:
+/Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs:
+/Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs:
+/Users/rgt/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs:

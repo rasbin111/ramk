@@ -1,13 +1,7 @@
-//! Zoom, font changing, syntax highlighting and a file explorer.
+//! Zoom, font changing and syntax highlighting.
 use crate::{buffer::Buffer, config::Config};
 use eframe::egui::{self, text::LayoutJob, Color32, FontData, FontDefinitions, FontFamily, FontId, TextFormat};
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{fs, path::PathBuf, sync::Arc};
 use syntect::{
     highlighting::{HighlightIterator, HighlightState, Highlighter, Theme, ThemeSet},
     parsing::{ParseState, ScopeStack, SyntaxSet},
@@ -20,9 +14,6 @@ struct Line {
     state: (ParseState, HighlightState),
 }
 
-type Listing = Vec<(bool, String, PathBuf)>; // is a file, name, path
-type Cache = HashMap<PathBuf, (Instant, Listing)>;
-
 pub struct Features {
     zoom: f32,
     font_from_config: String,
@@ -34,9 +25,6 @@ pub struct Features {
     theme_name: String,
     /// File extension and lines highlighted so far.
     cache: (String, Vec<Line>),
-    show_explorer: bool,
-    root: PathBuf,
-    listings: Cache,
 }
 
 fn expand(path: &str) -> PathBuf {
@@ -61,36 +49,6 @@ fn set_font(ctx: &egui::Context, path: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn list(dir: &Path) -> Listing {
-    let mut entries: Listing = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().into_owned(), e.path()))
-        .filter(|(_, name, _)| name != ".git" && name != "target")
-        .collect();
-    entries.sort(); // folders first, then by name
-    entries
-}
-
-fn tree(ui: &mut egui::Ui, dir: &Path, cache: &mut Cache, open: &mut Option<PathBuf>) {
-    let entry = cache.entry(dir.to_path_buf()).or_insert_with(|| (Instant::now(), list(dir)));
-    if entry.0.elapsed() > Duration::from_secs(2) {
-        *entry = (Instant::now(), list(dir));
-    }
-    for (is_file, name, path) in entry.1.clone() {
-        if is_file {
-            if ui.selectable_label(false, name).clicked() {
-                *open = Some(path);
-            }
-        } else {
-            egui::CollapsingHeader::new(name)
-                .id_salt(&path)
-                .show(ui, |ui| tree(ui, &path, cache, open));
-        }
-    }
-}
-
 impl Features {
     pub fn new() -> Self {
         Features {
@@ -103,9 +61,6 @@ impl Features {
             themes: ThemeSet::load_defaults(),
             theme_name: String::new(),
             cache: Default::default(),
-            show_explorer: false,
-            root: std::env::current_dir().unwrap_or_else(|_| ".".into()),
-            listings: Cache::new(),
         }
     }
 
@@ -126,15 +81,6 @@ impl Features {
                 let path = if arg == "default" { "" } else { arg };
                 self.font_override = Some(path.to_string());
                 return Some("Loading font".into());
-            }
-            "toggle-explorer" => self.show_explorer = !self.show_explorer,
-            "explorer" if !arg.is_empty() => {
-                let dir = expand(arg);
-                if !dir.is_dir() {
-                    return Some("Not a folder".into());
-                }
-                self.root = dir;
-                self.show_explorer = true;
             }
             _ => return None,
         }
@@ -235,27 +181,6 @@ impl Features {
             at = end;
         }
         job
-    }
-
-    /// Draw the side panel. Returns a file the user clicked.
-    pub fn explorer(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
-        if !self.show_explorer {
-            return None;
-        }
-        let mut open = None;
-        egui::SidePanel::left("explorer").default_width(220.0).show(ctx, |ui| {
-            ui.strong(self.root.file_name().map_or("/".into(), |n| n.to_string_lossy()));
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| tree(ui, &self.root, &mut self.listings, &mut open));
-        });
-        // Keep Enter, Space and Tab for the editor.
-        ctx.memory_mut(|m| {
-            if let Some(id) = m.focused() {
-                m.surrender_focus(id);
-            }
-        });
-        open
     }
 }
 

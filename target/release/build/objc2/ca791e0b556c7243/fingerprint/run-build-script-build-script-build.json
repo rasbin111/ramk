@@ -1,0 +1,1 @@
+{"rustc":14996640781889743110,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[6086524926578679065,"build_script_build",false,3373363600458868850]],"local":[{"RerunIfChanged":{"output":"release/build/objc2/ca791e0b556c7243/run/stdout","paths":["build.rs"]}}],"rustflags":[],"config":0,"compile_kind":0}

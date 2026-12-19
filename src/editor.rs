@@ -1,6 +1,7 @@
 use crate::{
     buffer::{Buffer, Cursor},
     config::{self, Config},
+    explorer::{Act, Explorer, Outcome as Exp},
     features::Features,
     lsp::{Item, Location, Lsp, Reply},
     picker::{self, Choice, Kind, Picker},
@@ -45,6 +46,7 @@ pub struct Editor {
     /// Places to return to after "go to definition": file, line, column.
     jumps: Vec<(PathBuf, usize, usize)>,
     picker: Option<Picker>,
+    explorer: Explorer,
     recent: Recent,
     title: String,
     /// Words found in each buffer, by buffer id and version.
@@ -91,6 +93,7 @@ impl Editor {
             features: Features::new(),
             jumps: vec![],
             picker: None,
+            explorer: Explorer::new(std::env::current_dir().unwrap_or_else(|_| ".".into())),
             recent: Recent::load(),
             title: String::new(),
             word_cache: HashMap::new(),
@@ -289,6 +292,7 @@ impl Editor {
         };
         if response.clicked() || response.drag_started() {
             self.term_focus = false;
+            self.explorer.focus = false;
         }
         if response.dragged() {
             let start = ui.input(|i| i.pointer.press_origin());
@@ -448,7 +452,7 @@ impl Editor {
                     buf.name(),
                     l + 1,
                     c + 1,
-                    self.pending,
+                    format!("{}{}", self.mapping, self.pending),
                     self.message
                 )
             }
@@ -481,6 +485,67 @@ impl Editor {
 }
 
 impl Editor {
+    fn show_finder(&mut self, query: &str) {
+        let root = std::env::current_dir().unwrap_or_else(|_| ".".into());
+        self.picker = Some(Picker::finder(root, query.to_string()));
+    }
+
+    /// Show the explorer with keys going to it; if it already has them, hide it.
+    fn toggle_explorer(&mut self) {
+        if self.explorer.visible && self.explorer.focus {
+            self.explorer.visible = false;
+            self.explorer.focus = false;
+            return;
+        }
+        self.focus_explorer();
+    }
+
+    fn focus_explorer(&mut self) {
+        self.set_mode(Mode::Normal);
+        self.explorer.visible = true;
+        self.explorer.focus = true;
+        self.term_focus = false;
+        if let Some(path) = self.buffers[self.current].path.clone() {
+            self.explorer.reveal(&path);
+        }
+    }
+
+    /// Start "new file", "new folder" or "rename" in the explorer, next to the current file.
+    fn explorer_prompt(&mut self, act: Act) {
+        self.focus_explorer();
+        if let Some(outcome) = self.explorer.start(act) {
+            self.explorer_outcome(outcome);
+        }
+    }
+
+    fn explorer_outcome(&mut self, outcome: Exp) {
+        match outcome {
+            Exp::Open(path) => {
+                self.explorer.focus = false;
+                self.term_focus = false;
+                self.open(path);
+            }
+            Exp::Moved(from, to) => {
+                for buf in &mut self.buffers {
+                    let Some(path) = &buf.path else { continue };
+                    if let Ok(rest) = path.strip_prefix(&from) {
+                        buf.path = Some(if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) });
+                        buf.synced = 0;
+                    }
+                }
+                self.message = format!("Moved to {}", to.display());
+            }
+            Exp::Removed(path) => {
+                let open = self.buffers.iter().filter(|b| b.path.as_ref().is_some_and(|p| p.starts_with(&path))).count();
+                let note = if open > 0 { " (its open tab was kept)" } else { "" };
+                self.message = format!("Deleted {}{note}", path.display());
+            }
+            Exp::Message(message) => self.message = message,
+            Exp::Leave => self.explorer.focus = false,
+            Exp::Focused => self.term_focus = false,
+        }
+    }
+
     fn show_picker(&mut self, kind: Kind) {
         let buf = &self.buffers[self.current];
         let name = if kind == Kind::SaveAs { buf.path.as_ref().map(|_| buf.name()).unwrap_or_default() } else { String::new() };
@@ -494,7 +559,7 @@ impl Editor {
             return self.message = format!("Cannot open folder {}", dir.display());
         }
         self.recent.add_folder(&dir);
-        self.features.command(&format!("explorer {}", dir.display()));
+        self.explorer.set_root(dir.clone());
         // The folder may have its own settings.
         self.config_time = vec![];
         self.message = format!("Opened folder {}", dir.display());
@@ -613,6 +678,7 @@ impl Editor {
         }
         self.term_visible = true;
         self.term_focus = true;
+            self.explorer.focus = false;
         self.completions.clear();
     }
 
@@ -635,6 +701,7 @@ impl Editor {
             .inner;
         if clicked {
             self.term_focus = true;
+            self.explorer.focus = false;
             self.completions.clear();
         }
     }
@@ -782,9 +849,8 @@ impl eframe::App for Editor {
         }
         self.menu_bar(ctx);
         // Side panels must be added before the central panel.
-        if let Some(path) = self.features.explorer(ctx) {
-            self.open(path);
-            self.term_focus = false;
+        if let Some(outcome) = self.explorer.show(ctx) {
+            self.explorer_outcome(outcome);
         }
         self.tab_bar(ctx);
         self.terminal_panel(ctx);
