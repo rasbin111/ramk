@@ -299,19 +299,19 @@ impl Features {
         v.extreme_bg_color = mix(bg, fg, 0.03);
         v.faint_bg_color = mix(bg, fg, 0.04);
         v.code_bg_color = mix(bg, fg, 0.08);
-        v.window_stroke = egui::Stroke::new(1.0, mix(bg, fg, 0.25));
+        v.window_stroke = egui::Stroke::new(1.0_f32, mix(bg, fg, 0.25));
         v.selection.bg_fill = selection;
-        v.selection.stroke = egui::Stroke::new(1.0, fg);
+        v.selection.stroke = egui::Stroke::new(1.0_f32, fg);
         v.weak_text_color = Some(ensure_visible(dim, bg, 3.0));
         v.hyperlink_color = ensure_visible(config.color("info"), bg, 4.0);
         v.error_fg_color = ensure_visible(config.color("error"), bg, 4.0);
         v.warn_fg_color = ensure_visible(config.color("warning"), bg, 4.0);
         let w = &mut v.widgets;
-        w.noninteractive.bg_stroke = egui::Stroke::new(1.0, mix(bg, fg, 0.15));
+        w.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, mix(bg, fg, 0.15));
         for (state, amount) in [(&mut w.inactive, 0.08), (&mut w.hovered, 0.16), (&mut w.active, 0.24), (&mut w.open, 0.16)] {
             state.bg_fill = mix(bg, fg, amount);
             state.weak_bg_fill = mix(bg, fg, amount);
-            state.bg_stroke = egui::Stroke::new(1.0, mix(bg, fg, amount + 0.1));
+            state.bg_stroke = egui::Stroke::new(1.0_f32, mix(bg, fg, amount + 0.1));
         }
         for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
             state.fg_stroke.color = fg;

@@ -310,7 +310,7 @@ impl Terminal {
         }
         // A bright top edge shows that keys go to the terminal.
         let edge = if focused { Color32::from_rgb(0xff, 0xcc, 0x00) } else { Color32::from_gray(70) };
-        painter.line_segment([area.left_top(), pos2(area.right(), area.top())], (2.0, edge));
+        painter.line_segment([area.left_top(), pos2(area.right(), area.top())], (2.0_f32, edge));
         response.clicked() || response.drag_started()
     }
 }
