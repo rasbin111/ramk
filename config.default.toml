@@ -91,6 +91,17 @@ hint = "#8fbcbb"
 "H" = "^"
 "L" = "$"
 
+# Keys while the suggestion list is open: "next", "previous", "accept" or "none".
+# For Tab to move down the list, set "Tab" = "next" (and "S-Tab" = "previous").
+[completion_keys]
+Down = "next"
+"C-n" = "next"
+Up = "previous"
+"C-p" = "previous"
+Tab = "accept"
+"C-y" = "accept"
+Enter = "accept"
+
 # One language server per file extension. The server must be on your PATH.
 [lsp.rs]
 command = "rust-analyzer"

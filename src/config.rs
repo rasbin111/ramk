@@ -44,6 +44,7 @@ pub struct Config {
     pub syntax_colors: BTreeMap<String, String>,
     pub theme: HashMap<String, String>,
     pub keys: HashMap<String, String>,
+    pub completion_keys: HashMap<String, String>,
     pub normal: HashMap<String, String>,
     pub lsp: HashMap<String, Server>,
     pub format: HashMap<String, Formatter>,
@@ -225,5 +226,18 @@ mod tests {
         assert!(build(&[typo]).1.is_some());
         let nord: Config = build(&[]).0.try_into().unwrap();
         assert_eq!(nord.theme["background"], "#2e3440");
+    }
+
+    #[test]
+    fn completion_keys_can_be_changed() {
+        let mut table = defaults();
+        let path = std::env::temp_dir().join("ramk-completion-keys-test.json");
+        fs::write(&path, r#"{ "completion_keys": { "Tab": "next", "S-Tab": "previous" } }"#).unwrap();
+        layer(&mut table, &path).unwrap();
+        let config: Config = table.try_into().unwrap();
+        assert_eq!(config.completion_keys["Tab"], "next");
+        assert_eq!(config.completion_keys["S-Tab"], "previous");
+        assert_eq!(config.completion_keys["Enter"], "accept"); // untouched
+        assert_eq!(config.completion_keys["Down"], "next");
     }
 }

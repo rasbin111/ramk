@@ -107,6 +107,16 @@ open files. Language server results come first when there is one.
 `Enter` always means a new line, set `"enter_accepts_completion": false`
 (`Tab` still picks). Turn the suggestions off with `"word_completion": false`.
 
+The keys are yours to change with `completion_keys`, which maps a key to
+`"next"`, `"previous"`, `"accept"` or `"none"`. To make `Tab` move down the list
+and `Shift+Tab` up, with `Enter` still picking:
+
+    { "completion_keys": { "Tab": "next", "S-Tab": "previous" } }
+
+Keys are written like `Tab`, `S-Tab` (Shift), `C-n` (Ctrl), `M-j` (Alt), `Down`,
+`Enter`. Keys you do not list keep their defaults. When the list is closed, `Tab`
+still types spaces.
+
 ### Problems from the language server
 
 When a language server is set up for the file type, its errors and warnings

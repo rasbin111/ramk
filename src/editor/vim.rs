@@ -1017,18 +1017,20 @@ impl Editor {
         let insert = self.mode == Mode::Insert;
         let count = self.matches().len();
         if insert && count > 0 {
-            match chord {
-                "Down" | "C-n" => {
+            // What each key does comes from the "completion_keys" setting.
+            match self.config.completion_keys.get(chord).map(String::as_str) {
+                Some("next") => {
                     self.navigated = true;
                     return self.selected = (self.selected + 1) % count;
                 }
-                "Up" | "C-p" => {
+                Some("previous") => {
                     self.navigated = true;
                     return self.selected = (self.selected + count - 1) % count;
                 }
-                // Enter picks too, unless "enter_accepts_completion" is off.
-                "Tab" | "C-y" => return self.accept_completion(),
-                "Enter" if self.navigated || self.config.enter_accepts_completion => return self.accept_completion(),
+                // Enter only picks if "enter_accepts_completion" is on, or you moved in the list.
+                Some("accept") if chord != "Enter" || self.navigated || self.config.enter_accepts_completion => {
+                    return self.accept_completion();
+                }
                 _ => {}
             }
         }
