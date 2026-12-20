@@ -25,19 +25,22 @@ format_on_save = true
 # Path to a .ttf or .otf monospace font. Empty means the built-in font.
 font_file = ""
 # Also: "base16-ocean.dark", "base16-mocha.dark", "Solarized (dark)"
-syntax_theme = "base16-eighties.dark"
+syntax_theme = "Nord"
+# Pick a whole look with one word: "nord" or "gruber-darker" (see [presets.*] below).
+preset = ""
 
+# Nord. Any colour too dim to read on the background is lightened automatically.
 [theme]
-bracket = "#515c6a"
-error = "#e06c75"
-warning = "#e5c07b"
-info = "#61afef"
-hint = "#6a6a6a"
-background = "#1e1e1e"
-foreground = "#d4d4d4"
-cursor = "#ffcc00"
-selection = "#264f78"
-dim = "#6a6a6a"
+background = "#2e3440"
+foreground = "#d8dee9"
+cursor = "#88c0d0"
+selection = "#434c5e"
+dim = "#616e88"
+bracket = "#4c566a"
+error = "#bf616a"
+warning = "#ebcb8b"
+info = "#81a1c1"
+hint = "#8fbcbb"
 
 # Ctrl and Alt shortcuts. C = Ctrl, M = Alt, S = Shift.
 # Set a binding to "none" to remove it.
@@ -158,3 +161,61 @@ args = ["--stdin-filepath", "{file}"]
 [format.js]
 command = "prettier"
 args = ["--stdin-filepath", "{file}"]
+
+# Colours for kinds of code, on top of syntax_theme. Empty here; the presets use it.
+# Kinds: comment string escape number constant keyword modifier type function macro
+#        preprocessor operator punctuation variable field tag attribute invalid
+[syntax_colors]
+
+# "plain" as a syntax_theme draws all code in the foreground colour, so only the
+# kinds listed in syntax_colors are coloured.
+[presets.nord]
+syntax_theme = "Nord"
+
+[presets.nord.theme]
+background = "#2e3440"
+foreground = "#d8dee9"
+cursor = "#88c0d0"
+selection = "#434c5e"
+dim = "#616e88"
+bracket = "#4c566a"
+error = "#bf616a"
+warning = "#ebcb8b"
+info = "#81a1c1"
+hint = "#8fbcbb"
+
+# Gruber Darker, the Emacs theme by Jason Blevins that Tsoding uses.
+[presets.gruber-darker]
+syntax_theme = "plain"
+
+[presets.gruber-darker.theme]
+background = "#181818"
+foreground = "#e4e4ef"
+cursor = "#ffdd33"
+selection = "#453d41"
+dim = "#8d848b"
+bracket = "#52494e"
+error = "#f43841"
+warning = "#ffdd33"
+info = "#96a6c8"
+hint = "#95a99f"
+
+[presets.gruber-darker.syntax_colors]
+comment = "#cc8c3c"
+string = "#73c936"
+escape = "#ffdd33"
+number = "#95a99f"
+constant = "#95a99f"
+keyword = "#ffdd33"
+modifier = "#ffdd33"
+type = "#95a99f"
+function = "#96a6c8"
+macro = "#96a6c8"
+preprocessor = "#95a99f"
+operator = "#e4e4ef"
+punctuation = "#e4e4ef"
+variable = "#f4f4ff"
+field = "#e4e4ef"
+tag = "#ffdd33"
+attribute = "#96a6c8"
+invalid = "#f43841"

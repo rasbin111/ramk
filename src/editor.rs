@@ -342,9 +342,13 @@ impl Editor {
         let painter = ui.painter_at(area);
         let color = |name| self.config.color(name);
         let bracket = color("bracket");
-        let severity_colour = |s: u8| color(match s { 1 => "error", 2 => "warning", 3 => "info", _ => "hint" });
-        let (fg, dim, cursor_color, selection, bg) =
-            (color("foreground"), color("dim"), color("cursor"), color("selection"), color("background"));
+        let (fg, cursor_color, selection, bg) =
+            (color("foreground"), color("cursor"), color("selection"), color("background"));
+        let dim = crate::colour::ensure_visible(color("dim"), bg, 3.0);
+        let severity_colour = |s: u8| {
+            let name = match s { 1 => "error", 2 => "warning", 3 => "info", _ => "hint" };
+            crate::colour::ensure_visible(color(name), bg, 3.5)
+        };
         let tab = self.config.tab_width.max(1);
         let rows = ((area.height() / lh) as usize).saturating_sub(1).max(1);
         self.page = rows;

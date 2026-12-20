@@ -32,8 +32,8 @@ fn pty_size(rows: u16, cols: u16) -> PtySize {
 /// The 16 basic colors, then the 6x6x6 cube, then 24 grays.
 fn indexed(i: u8) -> Color32 {
     const BASE: [u32; 16] = [
-        0x2e2e2e, 0xe06c75, 0x98c379, 0xe5c07b, 0x61afef, 0xc678dd, 0x56b6c2, 0xc8c8c8,
-        0x6a6a6a, 0xff7a85, 0xb5e890, 0xffd68a, 0x7cc0ff, 0xe08cf5, 0x6fd8e5, 0xffffff,
+        0x3b4252, 0xbf616a, 0xa3be8c, 0xebcb8b, 0x81a1c1, 0xb48ead, 0x88c0d0, 0xe5e9f0,
+        0x4c566a, 0xbf616a, 0xa3be8c, 0xebcb8b, 0x81a1c1, 0xb48ead, 0x8fbcbb, 0xeceff4,
     ];
     match i {
         0..=15 => {
@@ -288,8 +288,10 @@ impl Terminal {
                     std::mem::swap(&mut front, &mut back);
                 }
                 if selected.is_some_and(|(a, b)| (row, col) >= a && (row, col) <= b) {
-                    back = Color32::from_rgb(0x26, 0x4f, 0x78);
+                    back = crate::colour::mix(bg, fg, 0.25);
                 }
+                // Programs may pick colours that vanish on this background.
+                front = crate::colour::ensure_visible(front, back, 3.0);
                 let mut format = TextFormat::simple(font.clone(), front);
                 if back != bg {
                     format.background = back;

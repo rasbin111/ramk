@@ -309,6 +309,46 @@ listed in `config.default.toml`.
 | `src/lsp.rs` | LSP client |
 | `src/config.rs` | settings loading (JSON over built-in defaults) |
 
+## Themes
+
+ramk starts with the Nord colours. To change the whole look, add one line to
+your settings (`Space ,`):
+
+    { "preset": "gruber-darker" }
+
+Presets: `nord` and `gruber-darker` (the Emacs theme Tsoding uses: dark grey
+background, yellow keywords, green strings, brown comments, grey-green types and
+numbers, blue-grey function names). Anything else you write in your settings
+overrides the preset, for example `{ "preset": "gruber-darker", "theme": { "cursor": "#ff5555" } }`.
+You can also define your own preset under `"presets"`.
+
+**Window colours** are the `theme` setting: `background`, `foreground`,
+`cursor`, `selection`, `dim` (line numbers), `bracket`, `error`, `warning`,
+`info`, `hint`. They also colour the explorer, tabs, pop-ups and terminal.
+
+**Code colours** come from `syntax_theme`, one of: `Nord`, `Dracula`,
+`gruvbox-dark`, `gruvbox-light`, `zenburn`, `TwoDark`, `OneHalfDark`,
+`OneHalfLight`, `Solarized (dark)`, `Solarized (light)`, `Monokai Extended`,
+`Sublime Snazzy`, `Visual Studio Dark+`, `Coldark-Dark`, `Coldark-Cold`,
+`GitHub`, `InspiredGitHub`, `DarkNeon`, `base16-ocean.dark`,
+`base16-ocean.light`, `base16-eighties.dark`, `base16-mocha.dark`, `1337`.
+`"plain"` draws all code in the foreground colour.
+
+**Your own code colours** go in `syntax_colors`, on top of the scheme. The kinds
+are `comment string escape number constant keyword modifier type function macro
+preprocessor operator punctuation variable field tag attribute invalid`:
+
+    {
+      "syntax_theme": "plain",
+      "syntax_colors": { "keyword": "#ffdd33", "string": "#73c936", "comment": "#cc8c3c" }
+    }
+
+Every colour stays readable. If a colour in a scheme, a preset or your own
+settings is too close to the background to read, it is lightened (or darkened on
+a light background) until it can be, so line numbers, comments and errors never
+disappear. Number literals such as `0b111`, `0x1F` and `1.5e3` are coloured as
+a whole even where the language's syntax file only colours part of them.
+
 ## Large files
 
 Files over 8 MB, and files with very long lines (minified code, one-line JSON),

@@ -1,7 +1,7 @@
 use eframe::egui::Color32;
 use serde::Deserialize;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -40,6 +40,8 @@ pub struct Config {
     pub format_on_save: bool,
     pub font_file: String,
     pub syntax_theme: String,
+    /// Colours for kinds of code, on top of `syntax_theme` (see the README).
+    pub syntax_colors: BTreeMap<String, String>,
     pub theme: HashMap<String, String>,
     pub keys: HashMap<String, String>,
     pub normal: HashMap<String, String>,
@@ -127,6 +129,33 @@ fn defaults() -> toml::Table {
     DEFAULT.parse().expect("built-in config is valid")
 }
 
+/// Defaults, then the preset named by the settings, then the settings themselves,
+/// so anything you write yourself wins over the preset.
+fn build(layers: &[toml::Table]) -> (toml::Table, Option<String>) {
+    let mut table = defaults();
+    let mut unknown = None;
+    let wanted = layers
+        .iter()
+        .rev()
+        .find_map(|t| t.get("preset").and_then(|v| v.as_str()))
+        .filter(|name| !name.is_empty());
+    if let Some(name) = wanted {
+        // Presets can also be defined in your own settings.
+        let mut known = defaults();
+        for layer in layers {
+            merge(&mut known, layer.clone());
+        }
+        match known.get("presets").and_then(|p| p.get(name)).cloned() {
+            Some(toml::Value::Table(preset)) => merge(&mut table, preset),
+            _ => unknown = Some(format!("Unknown preset \"{name}\"")),
+        }
+    }
+    for layer in layers {
+        merge(&mut table, layer.clone());
+    }
+    (table, unknown)
+}
+
 /// Returns the settings, plus an error message if a file had to be skipped.
 pub fn load() -> (Config, Option<String>) {
     let user = user_settings();
@@ -136,19 +165,26 @@ pub fn load() -> (Config, Option<String>) {
             let _ = fs::write(&user, "{}\n");
         }
     }
-    let mut table = defaults();
+    let mut kept: Vec<toml::Table> = vec![];
     let mut error = None;
     for path in [user, project_settings()] {
         // Try each file on its own, so one mistake does not spoil the rest.
-        let mut trial = table.clone();
-        match layer(&mut trial, &path) {
-            Ok(()) if trial.clone().try_into::<Config>().is_ok() => table = trial,
-            Ok(()) => error = Some(format!("{}: a setting has the wrong type", path.display())),
+        let mut one = toml::Table::new();
+        match layer(&mut one, &path) {
+            Ok(()) => {
+                kept.push(one);
+                if build(&kept).0.try_into::<Config>().is_err() {
+                    kept.pop();
+                    error = Some(format!("{}: a setting has the wrong type", path.display()));
+                }
+            }
             Err(e) => error = Some(e),
         }
     }
+    let (table, unknown) = build(&kept);
     let config = table.try_into().expect("built-in config is valid");
-    (config, error.map(|e| format!("Settings skipped. {e}")))
+    let note = error.map(|e| format!("Settings skipped. {e}")).or(unknown);
+    (config, note)
 }
 
 #[cfg(test)]
@@ -169,5 +205,25 @@ mod tests {
         assert!(config.format.contains_key("rs"));
         fs::write(&path, "{ not json").unwrap();
         assert!(layer(&mut defaults(), &path).is_err());
+    }
+
+    #[test]
+    fn a_preset_sits_between_the_defaults_and_your_settings() {
+        let mut mine = toml::Table::new();
+        let path = std::env::temp_dir().join("ramk-preset-test.json");
+        fs::write(&path, r##"{ "preset": "gruber-darker", "theme": { "cursor": "#ff0000" } }"##).unwrap();
+        layer(&mut mine, &path).unwrap();
+        let (table, unknown) = build(&[mine]);
+        assert!(unknown.is_none());
+        let config: Config = table.try_into().unwrap();
+        assert_eq!(config.theme["background"], "#181818");
+        assert_eq!(config.theme["cursor"], "#ff0000"); // yours wins
+        assert_eq!(config.syntax_theme, "plain");
+        assert_eq!(config.syntax_colors["keyword"], "#ffdd33");
+        let mut typo = toml::Table::new();
+        typo.insert("preset".into(), toml::Value::String("gruber".into()));
+        assert!(build(&[typo]).1.is_some());
+        let nord: Config = build(&[]).0.try_into().unwrap();
+        assert_eq!(nord.theme["background"], "#2e3440");
     }
 }
