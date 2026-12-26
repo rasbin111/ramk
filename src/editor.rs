@@ -122,10 +122,14 @@ fn col_at(line: RopeSlice, want: usize, tab: usize) -> usize {
 }
 
 impl Editor {
-    pub fn new(cc: &eframe::CreationContext, files: Vec<PathBuf>) -> Self {
-        // Ctrl +/- zoom would steal key bindings.
-        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+    pub fn new(ctx: &egui::Context, files: Vec<PathBuf>) -> Self {
         let (config, error) = config::load();
+        Self::with_config(ctx, config, error, files)
+    }
+
+    pub fn with_config(ctx: &egui::Context, config: Config, error: Option<String>, files: Vec<PathBuf>) -> Self {
+        // Ctrl +/- zoom would steal key bindings.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut editor = Editor {
             config,
             config_time: config::modified(),

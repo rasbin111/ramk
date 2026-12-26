@@ -45,7 +45,9 @@ fn chord(key: Key, m: Modifiers) -> String {
     let ctrl = if m.ctrl { "C-" } else { "" };
     let alt = if m.alt { "M-" } else { "" };
     let shift = if m.shift { "S-" } else { "" };
-    format!("{ctrl}{alt}{shift}{name}")
+    // The Command key on macOS, written D- (for "Super").
+    let cmd = if m.mac_cmd { "D-" } else { "" };
+    format!("{cmd}{ctrl}{alt}{shift}{name}")
 }
 
 /// 0 = blank, 1 = word, 2 = punctuation.
@@ -93,6 +95,21 @@ fn previous_word(b: &Buffer, mut p: usize) -> usize {
         let k = at(p - 1);
         while p > 0 && at(p - 1) == k {
             p -= 1;
+        }
+    }
+    p
+}
+
+/// The end (exclusive) of the word at or after `p`, for deleting forwards.
+fn word_after(b: &Buffer, mut p: usize) -> usize {
+    let n = b.text.len_chars();
+    while p < n && class(b.text.char(p)) == 0 {
+        p += 1;
+    }
+    if p < n {
+        let kind = class(b.text.char(p));
+        while p < n && class(b.text.char(p)) == kind {
+            p += 1;
         }
     }
     p
@@ -259,6 +276,21 @@ impl Editor {
         let buf = &mut self.buffers[self.current];
         buf.linewise = mode == Mode::VisualLine;
         if old == Mode::Insert && mode != Mode::Insert {
+            // A line holding only an indent, with the cursor at its end (as left by
+            // "o" or Enter), goes back to empty instead of keeping stray spaces.
+            let ranges: Vec<(usize, usize)> = buf
+                .cursors
+                .iter()
+                .map(|c| {
+                    let (line, col) = buf.line_col(c.pos);
+                    let start = buf.text.line_to_char(line);
+                    let blank = col > 0 && col == buf.line_len(line) && buf.text.slice(start..c.pos).chars().all(|ch| ch == ' ' || ch == '\t');
+                    if blank { (start, c.pos) } else { (c.pos, c.pos) }
+                })
+                .collect();
+            if ranges.iter().any(|(a, z)| a != z) {
+                buf.edit(|_, i, _| (ranges[i].0, ranges[i].1, String::new()));
+            }
             buf.end_group();
             // Vim steps back one column when leaving insert mode.
             for i in 0..buf.cursors.len() {
@@ -616,6 +648,11 @@ impl Editor {
             b.text.line_to_char(line) + b.line_len(line)
         };
         let chars: Vec<_> = buf.cursors.iter().map(|c| (c.pos, (c.pos + n).min(to_end(buf, c.pos)))).collect();
+        let backs: Vec<_> = buf
+            .cursors
+            .iter()
+            .map(|c| (c.pos.saturating_sub(n).max(buf.text.line_to_char(buf.line_col(c.pos).0)), c.pos))
+            .collect();
         let tails: Vec<_> = buf.cursors.iter().map(|c| (c.pos, to_end(buf, c.pos))).collect();
         match rest {
             ['i'] => self.insert_mode(|_, p| p),
@@ -625,6 +662,7 @@ impl Editor {
             ['o'] => self.open_line(true),
             ['O'] => self.open_line(false),
             ['x'] => self.operate(ctx, 'd', chars, false),
+            ['X'] => self.operate(ctx, 'd', backs, false),
             ['s'] => self.operate(ctx, 'c', chars, false),
             ['D'] => self.operate(ctx, 'd', tails, false),
             ['C'] => self.operate(ctx, 'c', tails, false),
@@ -1053,18 +1091,77 @@ impl Editor {
                     (c.pos, c.pos, format!("\n{indent}"))
                 }),
                 "Tab" => self.buf().insert(&" ".repeat(tab)),
-                "Backspace" => self.buf().edit(|_, _, c| (c.pos.saturating_sub(1), c.pos, String::new())),
+                "Backspace" | "C-h" => {
+                    // In the indentation, Backspace goes back one level (as Tab goes forward one).
+                    let buf = self.buf();
+                    let ranges: Vec<(usize, usize)> = buf
+                        .cursors
+                        .iter()
+                        .map(|c| {
+                            let start = buf.text.line_to_char(buf.line_col(c.pos).0);
+                            let col = c.pos - start;
+                            let indent = col > 0 && buf.text.slice(start..c.pos).chars().all(|ch| ch == ' ');
+                            let n = if indent { if col % tab == 0 { tab } else { col % tab } } else { 1 };
+                            (c.pos.saturating_sub(n), c.pos)
+                        })
+                        .collect();
+                    buf.edit(|_, i, _| (ranges[i].0, ranges[i].1, String::new()));
+                }
+                // Delete the word before the cursor (Ctrl+w, Option+Backspace) ...
+                "C-w" | "M-Backspace" => {
+                    let buf = self.buf();
+                    let ranges: Vec<(usize, usize)> = buf
+                        .cursors
+                        .iter()
+                        .map(|c| {
+                            let start = buf.text.line_to_char(buf.line_col(c.pos).0);
+                            if c.pos == start { (c.pos.saturating_sub(1), c.pos) } else { (previous_word(buf, c.pos).max(start), c.pos) }
+                        })
+                        .collect();
+                    buf.edit(|_, i, _| (ranges[i].0, ranges[i].1, String::new()));
+                }
+                // ... or everything before it on the line (Ctrl+u, Command+Backspace).
+                "C-u" | "D-Backspace" => {
+                    let buf = self.buf();
+                    let ranges: Vec<(usize, usize)> = buf
+                        .cursors
+                        .iter()
+                        .map(|c| {
+                            let start = buf.text.line_to_char(buf.line_col(c.pos).0);
+                            if c.pos == start { (c.pos.saturating_sub(1), c.pos) } else { (start, c.pos) }
+                        })
+                        .collect();
+                    buf.edit(|_, i, _| (ranges[i].0, ranges[i].1, String::new()));
+                }
                 "Delete" => self.buf().edit(|t, _, c| (c.pos, (c.pos + 1).min(t.len_chars()), String::new())),
+                // The word after the cursor (Option+Delete).
+                "M-Delete" => {
+                    let buf = self.buf();
+                    let ranges: Vec<(usize, usize)> = buf
+                        .cursors
+                        .iter()
+                        .map(|c| {
+                            let line = buf.line_col(c.pos).0;
+                            let end = buf.text.line_to_char(line) + buf.line_len(line);
+                            if c.pos >= end { (c.pos, (c.pos + 1).min(buf.text.len_chars())) } else { (c.pos, word_after(buf, c.pos).min(end)) }
+                        })
+                        .collect();
+                    buf.edit(|_, i, _| (ranges[i].0, ranges[i].1, String::new()));
+                }
                 "Left" | "Right" | "Up" | "Down" | "Home" | "End" => {
                     let buf = self.buf();
                     for i in 0..buf.cursors.len() {
                         let p = buf.cursors[i].pos;
                         let (line, col) = buf.line_col(p);
+                        let goal = buf.cursors[i].goal.unwrap_or(col);
+                        buf.cursors[i].goal = None;
                         buf.cursors[i].pos = match chord {
                             "Left" => p.saturating_sub(1),
                             "Right" => (p + 1).min(buf.text.len_chars()),
-                            "Up" => buf.pos_at(line.saturating_sub(1), col),
-                            "Down" => buf.pos_at(line + 1, col),
+                            "Up" | "Down" => {
+                                buf.cursors[i].goal = Some(goal);
+                                buf.pos_at(if chord == "Up" { line.saturating_sub(1) } else { line + 1 }, goal)
+                            }
                             "Home" => buf.pos_at(line, 0),
                             _ => buf.pos_at(line, usize::MAX),
                         };
@@ -1080,8 +1177,24 @@ impl Editor {
             }
             return;
         }
+        if chord == "Backspace" {
+            // Like Vim, Backspace also steps back over the start of a line.
+            let buf = self.buf();
+            for i in 0..buf.cursors.len() {
+                let (line, col) = buf.line_col(buf.cursors[i].pos);
+                if col > 0 {
+                    buf.cursors[i].pos -= 1;
+                } else if line > 0 {
+                    let before = buf.text.line_to_char(line - 1);
+                    buf.cursors[i].pos = before + buf.line_len(line - 1).saturating_sub(1);
+                }
+                buf.cursors[i].goal = None;
+            }
+            buf.normalize();
+            return;
+        }
         let key = match chord {
-            "Left" | "Backspace" => 'h',
+            "Left" => 'h',
             "Down" | "Enter" => 'j',
             "Up" => 'k',
             "Right" => 'l',
@@ -1284,6 +1397,7 @@ impl Editor {
                     // Printable keys are handled as text, so skip them here.
                     let special = modifiers.ctrl
                         || modifiers.alt
+                        || modifiers.mac_cmd
                         || matches!(
                             key,
                             Key::Escape | Key::Enter | Key::Tab | Key::Backspace | Key::Delete | Key::Home | Key::End
@@ -1332,5 +1446,175 @@ mod tests {
         assert_eq!(object(&b, 6, false, '"'), Some((5, 13)));
         assert_eq!(object(&b, 6, false, '('), Some((4, 19)));
         assert_eq!(object(&b, 6, true, 'w'), Some((5, 8)));
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    use crate::config;
+
+    fn editor(text: &str) -> (Editor, egui::Context) {
+        let ctx = egui::Context::default();
+        let mut e = Editor::with_config(&ctx, config::builtin(), None, vec![]);
+        e.buffers = vec![Buffer::new(text, None)];
+        e.current = 0;
+        (e, ctx)
+    }
+
+    /// Type text, or press a named key such as "Backspace" or "Escape".
+    fn send(e: &mut Editor, ctx: &egui::Context, step: &str) {
+        let key = matches!(step, "Backspace" | "Delete" | "Escape" | "Enter" | "Left" | "Right" | "Up" | "Down" | "Tab");
+        if key || step.starts_with("C-") || step.starts_with("M-") || step.starts_with("D-") {
+            e.press(step, ctx);
+        } else {
+            e.type_text(step, ctx);
+        }
+        e.tidy();
+    }
+
+    fn cursor(e: &Editor) -> (usize, usize) {
+        let b = &e.buffers[0];
+        b.line_col(b.cursors[0].pos)
+    }
+
+    #[test]
+    fn insert_mode_backspace_and_delete() {
+        let (mut e, ctx) = editor("hello world\nsecond\n");
+        for step in ["w", "i", "Backspace", "Backspace"] {
+            send(&mut e, &ctx, step);
+        }
+        assert_eq!(e.buffers[0].text.to_string(), "hellworld\nsecond\n");
+        assert_eq!(cursor(&e), (0, 4));
+        send(&mut e, &ctx, "Delete");
+        assert_eq!(e.buffers[0].text.to_string(), "hellorld\nsecond\n");
+        assert_eq!(cursor(&e), (0, 4));
+    }
+
+    /// What must always hold for the cursors, whatever was typed.
+    fn check(e: &Editor, history: &[&str]) {
+        let b = &e.buffers[0];
+        let n = b.text.len_chars();
+        let mut last = None;
+        for c in &b.cursors {
+            let why = format!("after {history:?}, mode {:?}, text {:?}, cursors {:?}", e.mode, b.text.to_string(), b.cursors);
+            assert!(c.pos <= n, "cursor past the end: {why}");
+            assert!(last.is_none_or(|l| l < c.pos), "cursors out of order: {why}");
+            last = Some(c.pos);
+            let (line, col) = b.line_col(c.pos);
+            match e.mode {
+                Mode::Insert => assert!(col <= b.line_len(line), "insert cursor beyond its line: {why}"),
+                Mode::Normal => {
+                    assert!(c.mark.is_none(), "mark left behind: {why}");
+                    assert!(line <= b.last_line(), "cursor below the last line: {why}");
+                    let len = b.line_len(line);
+                    assert!(col < len.max(1), "normal cursor not on a character: {why}");
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn cursors_stay_valid_through_random_editing() {
+        let texts = ["hello world\nsecond line\n\nlast", "a\n", "", "\ttab\n    four\nx", "one two three four five\n"];
+        let steps = [
+            "i", "a", "A", "I", "o", "O", "x", "X", "D", "C", "s", "dd", "dw", "db", "d$", "d0", "de", "cw", "cc", "yy", "p", "P", "u", "w", "b",
+            "e", "0", "$", "^", "j", "k", "h", "l", "G", "gg", "v", "V", "d", "J", "r", "k", "abc", " ", "z", "Backspace", "Backspace",
+            "Delete", "Escape", "Escape", "Enter", "Left", "Right", "Up", "Down", "Tab",
+        ];
+        let mut seed = 12345u64;
+        let mut next = move |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n
+        };
+        for round in 0..300 {
+            let (mut e, ctx) = editor(texts[round % texts.len()]);
+            let mut history: Vec<&str> = vec![];
+            for _ in 0..60 {
+                let step = steps[next(steps.len())];
+                history.push(step);
+                send(&mut e, &ctx, step);
+                check(&e, &history);
+            }
+        }
+    }
+
+    /// Run `steps` on `text`, then expect this text and cursor (line, column).
+    fn flow(text: &str, steps: &[&str], want_text: &str, want: (usize, usize)) {
+        let (mut e, ctx) = editor(text);
+        for step in steps {
+            send(&mut e, &ctx, step);
+        }
+        let got = (e.buffers[0].text.to_string(), cursor(&e));
+        assert_eq!(got, (want_text.to_string(), want), "{text:?} then {steps:?}");
+    }
+
+    #[test]
+    fn deleting_leaves_the_cursor_where_vim_puts_it() {
+        flow("hello world", &["$", "x"], "hello worl", (0, 9));
+        flow("hello world", &["w", "D"], "hello ", (0, 5));
+        flow("abc\ndef", &["j", "dd"], "abc", (0, 0));
+        flow("  abc\n  def", &["dd"], "  def", (0, 2));
+        flow("foo bar baz", &["w", "dw"], "foo baz", (0, 4));
+        flow("foo bar baz", &["$", "db"], "foo bar z", (0, 8));
+        flow("foo bar", &["w", "dw"], "foo ", (0, 3));
+        flow("foo bar", &["$", "X"], "foo br", (0, 5));
+        flow("foo bar", &["X"], "foo bar", (0, 0));
+        flow("a\nb\nc", &["dd", "dd", "dd"], "", (0, 0));
+        flow("a\nb\nc", &["dd", "dd", "dd", "x", "D", "dd"], "", (0, 0));
+        flow("one two three", &["w", "cw", "2", "Escape"], "one 2 three", (0, 4));
+        flow("hello", &["l", "l", "3x"], "he", (0, 1));
+        flow("a b c d", &["l", "l", "d2w"], "a d", (0, 2));
+    }
+
+    #[test]
+    fn backspace_in_insert_mode() {
+        flow("foo bar", &["A", "Backspace", "Backspace", "Backspace"], "foo ", (0, 4));
+        flow("foo bar", &["A", "Backspace", "Backspace", "Backspace", "Escape"], "foo ", (0, 3));
+        flow("ab\ncd", &["j", "i", "Backspace"], "abcd", (0, 2));
+        flow("ab\ncd", &["j", "i", "Backspace", "Escape"], "abcd", (0, 1));
+        flow("abc", &["$", "i", "Backspace"], "ac", (0, 1));
+        flow("abc", &["i", "Backspace"], "abc", (0, 0));
+        // Typing after deleting continues at the cursor, not where it was before.
+        flow("hello world", &["A", "Backspace", "Backspace", "xy"], "hello worxy", (0, 11));
+        // Moving up keeps the column you were in, even across a short line.
+        flow("abcdef\nxy\nabcdef", &["$", "j", "j", "x"], "abcdef\nxy\nabcde", (2, 4));
+    }
+
+    #[test]
+    fn auto_indent_is_not_left_behind() {
+        // "o" then Escape on an indented line leaves an empty line, with the cursor at its start.
+        flow("    foo\nbar", &["o", "Escape"], "    foo\n\nbar", (1, 0));
+        // Backspace in the indentation removes one level, like Tab adds one.
+        flow("    foo", &["I", "Backspace"], "foo", (0, 0));
+        flow("      foo", &["I", "Backspace"], "    foo", (0, 4));
+        flow("  foo", &["I", "Backspace"], "foo", (0, 0));
+        flow("a    b", &["f", "b", "i", "Backspace"], "a   b", (0, 4));
+    }
+
+    #[test]
+    fn word_and_line_deletes_in_insert_mode() {
+        flow("foo bar baz", &["A", "C-w"], "foo bar ", (0, 8));
+        flow("foo bar baz", &["A", "M-Backspace", "M-Backspace"], "foo ", (0, 4));
+        flow("foo bar baz", &["A", "C-u"], "", (0, 0));
+        flow("foo bar baz", &["w", "i", "D-Backspace"], "bar baz", (0, 0));
+        flow("ab\ncd", &["j", "i", "C-w"], "abcd", (0, 2));
+        flow("foo bar baz", &["0", "i", "M-Delete"], " bar baz", (0, 0));
+        flow("foo.bar", &["A", "C-w"], "foo.", (0, 4));
+        flow("hello", &["A", "C-h"], "hell", (0, 4));
+    }
+
+    #[test]
+    fn insert_arrows_keep_the_column() {
+        flow("abcdef\nxy\nabcdef", &["$", "a", "Down", "Down", "z"], "abcdef\nxy\nabcdefz", (2, 7));
+        flow("abcdef\nxy\nabcdef", &["jj", "$", "a", "Up", "Up", "z"], "abcdefz\nxy\nabcdef", (0, 7));
+    }
+
+    #[test]
+    fn backspace_in_normal_mode_wraps_to_the_line_above() {
+        flow("abc\ndef", &["j", "Backspace"], "abc\ndef", (0, 2));
+        flow("abc\ndef", &["j", "l", "Backspace"], "abc\ndef", (1, 0));
+        flow("abc", &["Backspace"], "abc", (0, 0));
     }
 }

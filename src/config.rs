@@ -157,6 +157,12 @@ fn build(layers: &[toml::Table]) -> (toml::Table, Option<String>) {
     (table, unknown)
 }
 
+/// The built-in settings, without reading any file.
+#[cfg(test)]
+pub fn builtin() -> Config {
+    defaults().try_into().expect("built-in config is valid")
+}
+
 /// Returns the settings, plus an error message if a file had to be skipped.
 pub fn load() -> (Config, Option<String>) {
     let user = user_settings();

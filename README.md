@@ -250,6 +250,29 @@ arrows move, `Tab`, `Enter` or `Ctrl+y` accept. `Esc` leaves insert mode.
 | `Ctrl +` / `Ctrl -` / `Ctrl 0` | zoom in / out / reset the whole window: text, explorer, tabs, status line, terminal and pop-ups (also Ctrl+wheel) |
 | `H` / `L` | start / end of line |
 
+### Deleting
+
+| Keys | Action |
+|---|---|
+| `x`, `X` | delete the character under / before the cursor (`3x` takes three) |
+| `dw` `db` `d$` `dd` `D` | delete a word, back a word, to the end of the line, the line, the rest of the line |
+| Normal mode `Backspace` | move left, also over the start of a line |
+
+In insert mode:
+
+| Keys | Action |
+|---|---|
+| `Backspace` or `Ctrl+h` | delete one character; in the indentation it goes back one level (the width of `Tab`) |
+| `Ctrl+w` or `Option+Backspace` | delete the word before the cursor |
+| `Ctrl+u` or `Cmd+Backspace` | delete everything before the cursor on the line |
+| `Delete` / `Option+Delete` | delete the character / the word after the cursor |
+| `Up` / `Down` | move lines, keeping your column across short lines |
+
+An indented empty line made by `o` or `Enter` goes back to empty when you leave
+insert mode, so no stray spaces are left under the cursor. On macOS the Command
+key is written `D-` in settings (`"D-s": "w"` is Cmd+S; Cmd+Z, Cmd+plus/minus/0
+are set up too).
+
 ### Copy, cut and paste
 
 | Keys | In the editor |

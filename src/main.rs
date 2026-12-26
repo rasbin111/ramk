@@ -22,6 +22,6 @@ fn main() -> eframe::Result {
                 .with_app_id("ramk"),
             ..Default::default()
         },
-        Box::new(move |cc| Ok(Box::new(editor::Editor::new(cc, files)))),
+        Box::new(move |cc| Ok(Box::new(editor::Editor::new(&cc.egui_ctx, files)))),
     )
 }
